@@ -30,6 +30,22 @@ final class PrivateBuildServicePolicyTests: XCTestCase {
         }
     }
 
+    /// Watch Together's public relays are upstream's to use: a room is refused before one is contacted.
+    @MainActor
+    func testWatchTogetherRoomsAreRefused() async {
+        XCTAssertFalse(PrivateBuildPolicy.allowsPublicWatchPartyRelays)
+        for enter in [{ try await WatchTogetherSession.shared.create(name: "a", client: "b") },
+                      { try await WatchTogetherSession.shared.join(code: "ABC123", name: "a", client: "b") }] {
+            do {
+                try await enter()
+                XCTFail("a room opened")
+            } catch {
+                XCTAssertEqual((error as? URLError)?.code, .userAuthenticationRequired)
+            }
+            XCTAssertFalse(WatchTogetherSession.shared.isActive)
+        }
+    }
+
     /// Servers are told this fork's name, never upstream's: Plex's X-Plex-Product and the Jellyfin and
     /// Emby client name read `PlexAPI.productName`; a User-Agent's product token cannot hold a space,
     /// so the Live TV and Plex direct-play user agents read `PrivateBuildPolicy.userAgentProduct`.

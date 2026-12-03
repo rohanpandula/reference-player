@@ -207,7 +207,10 @@ final class AetherPlayer: ObservableObject {
     }
 
     private func wirePublishers() {
-        engine.$state
+        PlaybackTransportState.publisher(state: engine.$state.map(\.transportState).eraseToAnyPublisher(),
+                                         phase: engine.$playbackPhase.map(\.transportPhase).eraseToAnyPublisher(),
+                                         nativeReady: PlaybackTransportState.nativeReadiness(engine.$currentAVPlayer.eraseToAnyPublisher()))
+            .map(\.engineState)
             // errorInfo is assigned right before state, so read it on this turn.
             .map { [engine] state in (state, engine.errorInfo) }
             .receive(on: DispatchQueue.main)
@@ -428,12 +431,25 @@ final class AetherPlayer: ObservableObject {
     /// Same key as the tvOS Upscale SD and 720p setting; absent = off.
     static let upscaleKey = "upscaleLowResolution"
 
-    func loadLive(url: URL, headers: [String: String]? = nil, forceEngineDemux: Bool = false) async throws {
-        lastLoad = .live(url: url, headers: headers ?? [:], forceEngineDemux: forceEngineDemux)
-        try await performLiveLoad(url: url, headers: headers ?? [:], forceEngineDemux: forceEngineDemux)
+    /// The engine cannot observe Dolby Vision on a Mac (it leaves it unclaimed), so the Dolby Vision
+    /// setting always shows.
+    static let displaySupportsDolbyVision = true
+
+    /// Stereo with Subwoofer (#614): a stereo fold that keeps the LFE.
+    static func audioShaping() -> AudioShaping {
+        StereoWithSubwoofer.isOn() ? AudioShaping(maxChannels: 2, lfeMixDB: StereoWithSubwoofer.lfeMixDB) : AudioShaping()
     }
 
-    private func performLiveLoad(url: URL, headers: [String: String], forceEngineDemux: Bool) async throws {
+    /// `joinsAtRecordingStart` plays a Plex recording in progress from its first segment; a retry joins live.
+    func loadLive(url: URL, headers: [String: String]? = nil, forceEngineDemux: Bool = false,
+                  joinsAtRecordingStart: Bool = false) async throws {
+        lastLoad = .live(url: url, headers: headers ?? [:], forceEngineDemux: forceEngineDemux)
+        try await performLiveLoad(url: url, headers: headers ?? [:], forceEngineDemux: forceEngineDemux,
+                                  joinsAtRecordingStart: joinsAtRecordingStart)
+    }
+
+    private func performLiveLoad(url: URL, headers: [String: String], forceEngineDemux: Bool,
+                                 joinsAtRecordingStart: Bool = false) async throws {
         beginLoad()
         let isNativeHLS = Self.isHLSURL(url) && !forceEngineDemux
         // Forced onto the engine demuxer AND a playlist: the Plex direct-play grant.
@@ -464,6 +480,12 @@ final class AetherPlayer: ObservableObject {
             // depth on short-GOP channels: the playlist caps at 900 segments.
             options.liveJoinProfile = .fastZap
             options.audioDelaySeconds = AudioSync.seconds()
+            options.audioShaping = Self.audioShaping()
+            if joinsAtRecordingStart {
+                // #444: play from the recording's first segment; the window reaches back to it.
+                options.liveJoinsAtPlaylistStart = true
+                options.dvrWindowSeconds = 4 * 3600
+            }
             return options
         }
 
@@ -496,6 +518,7 @@ final class AetherPlayer: ObservableObject {
         headers: [String: String]? = nil,
         startTime: TimeInterval? = nil,
         externalSubtitles: [SidecarSubtitle] = [],
+        audioStreamIndex: Int? = nil,
         keepingTransport: Bool = false,
         stackedParts: StackedParts<StackedPartFile>? = nil
     ) async throws {
@@ -506,7 +529,7 @@ final class AetherPlayer: ObservableObject {
             lastLoad = .vod(url: url, headers: headers ?? [:], subtitles: externalSubtitles)
             try await performVODLoad(
                 url: url, headers: headers ?? [:], startTime: startTime, subtitles: externalSubtitles,
-                keepingTransport: keepingTransport
+                keepingTransport: keepingTransport, audioStreamIndex: audioStreamIndex
             )
             return
         }
@@ -515,9 +538,10 @@ final class AetherPlayer: ObservableObject {
         partIndex = index
         let file = stackedParts.files[index]
         lastLoad = .vod(url: file.url, headers: headers ?? [:], subtitles: file.sidecars)
+        // Stream indexes match across the files of one release.
         try await performVODLoad(
             url: file.url, headers: headers ?? [:], startTime: startTime == nil ? nil : offset,
-            subtitles: file.sidecars, keepingTransport: keepingTransport
+            subtitles: file.sidecars, keepingTransport: keepingTransport, audioStreamIndex: audioStreamIndex
         )
     }
 
@@ -543,8 +567,9 @@ final class AetherPlayer: ObservableObject {
         let file = stack.files[index]
         lastLoad = .vod(url: file.url, headers: headers, subtitles: file.sidecars)
         do {
+            // Stream indexes match across the files of one release, so the part opens on the playing audio.
             try await performVODLoad(url: file.url, headers: headers, startTime: offset > 0 ? offset : nil,
-                                     subtitles: file.sidecars, keepingTransport: true)
+                                     subtitles: file.sidecars, keepingTransport: true, audioStreamIndex: audio)
         } catch {
             return
         }
@@ -562,7 +587,8 @@ final class AetherPlayer: ObservableObject {
         headers: [String: String],
         startTime: TimeInterval?,
         subtitles: [SidecarSubtitle],
-        keepingTransport: Bool = false
+        keepingTransport: Bool = false,
+        audioStreamIndex: Int? = nil
     ) async throws {
         beginLoad(keepingTransport: keepingTransport)
         pendingSeekTarget = startTime.map { $0 + partStart }
@@ -597,14 +623,31 @@ final class AetherPlayer: ObservableObject {
         )
         options.autoplay = userIntendsToPlay
         options.audioDelaySeconds = AudioSync.seconds()
+        options.audioShaping = Self.audioShaping()
         // Read ahead as far as the engine's disk budget allows.
         options.forwardBufferSegments = .max
+        options.sessionCacheByteBudget = PlaybackDiskBudget.sessionCacheBytes
+        // Reopening the same title within the session plays from the segments already fetched.
+        options.retainsSessionCacheAfterStop = true
         // Engine takes it only for SDR below the screen's size and switches it off if it can't keep up.
         options.upscalesLowResolutionVideo = UserDefaults.standard.bool(forKey: Self.upscaleKey)
+        // Settings > Playback > Dolby Vision (#811).
+        let dvMode = DolbyVisionProfile7Mode.current()
+        let dv = dvMode.hostValues(dualLayerBuilt: false)
+        appliedDolbyVisionMode = dvMode == .dualLayer ? .foldCurves : dvMode
+        dolbyVisionEnhancementLayer = nil
+        enhancementLayerURL = url
+        options.foldsDolbyVisionFEL = dv.foldsCurves
+        options.dolbyVisionHandling = dv.baseLayerOnly ? .baseLayerOnly : .automatic
 
         do {
-            try await engine.load(url: url, startPosition: startTime, options: options)
+            // Opens on the host's audio pick. Switching once the engine lists its tracks rebuilds
+            // the load before its display handshake ends, and the rebuild serves Dolby Vision as
+            // its HDR10 base (#627).
+            try await engine.load(url: url, startPosition: startTime, options: options,
+                                  audioSourceStreamIndex: audioStreamIndex.flatMap { Int32(exactly: $0) })
             if userIntendsToPlay, rate != 1 { engine.setRate(rate) }
+            if engine.sourceDVProfile == 7 { probeEnhancementLayer(url: url, headers: headers) }
             seedVideoSize()
         } catch {
             failLoad(error)
@@ -678,6 +721,43 @@ final class AetherPlayer: ObservableObject {
 
     func togglePlayPause() {
         state == .playing ? pause() : play()
+    }
+
+    /// A rate Watch Together sets for sync: not the user's speed, so the menu doesn't show it.
+    func setSyncRate(_ syncRate: Float) {
+        engine.setRate(syncRate)
+    }
+
+    /// Whether playback is wanted, buffering or not.
+    var intendsToPlay: Bool { userIntendsToPlay }
+
+    /// The playhead off the presentation clock: the engine's tick is too coarse for
+    /// Watch Together. The tick wins when they disagree (a seek or reload is under way).
+    var precisePosition: TimeInterval {
+        let tick = currentTime
+        let host = CMTime(seconds: CACurrentMediaTime(), preferredTimescale: 1_000_000_000)
+        var source: Double?
+        if let timebase = engine.softwarePresentationTimebase {
+            let time = CMSyncConvertTime(host, from: CMClockGetHostTimeClock(), to: timebase)
+            source = time.isNumeric ? time.seconds : nil
+        } else if let timebase = engine.currentAVPlayerItem?.timebase {
+            let time = CMSyncConvertTime(host, from: CMClockGetHostTimeClock(), to: timebase)
+            source = time.isNumeric ? engine.presentationAxisMap.sourceSeconds(forItemSeconds: time.seconds) : nil
+        }
+        guard let source, abs(source - tick) < 1 else { return tick }
+        return source
+    }
+
+    /// Seeks and returns where the picture landed, or nil when it gave up.
+    func seekLanding(to time: TimeInterval) async -> TimeInterval? {
+        let outcomes = engine.seekEvents.receive(on: DispatchQueue.main).map { event -> WatchTogetherSeekOutcome in
+            switch event.outcome {
+            case .began: .began
+            case .landed(let rendered): .landed(rendered)
+            default: .gaveUp
+            }
+        }.eraseToAnyPublisher()
+        return await watchTogetherLanding(of: outcomes) { [engine] in await engine.seek(to: time) }
     }
 
     func setRate(_ newRate: Float) {
@@ -836,6 +916,104 @@ final class AetherPlayer: ObservableObject {
 
     /// The source has audio and the engine could not build a way to play it.
     var audioIsDropped: Bool { engine.audioDelivery == .droppedNoPipeline }
+
+    // MARK: - Details
+
+    /// The Dolby Vision mode the current load applied; a Dual Layer pick plays as FEL Curves here.
+    private(set) var appliedDolbyVisionMode: DolbyVisionProfile7Mode?
+    /// FEL or MEL for the current Profile 7 load, probed after it starts; nil otherwise.
+    private(set) var dolbyVisionEnhancementLayer: DolbyVisionLayerType?
+    private var enhancementLayerURL: URL?
+
+    /// How the current Dolby Vision source is reaching the screen; nil when not DV.
+    private var dolbyVisionPlayback: DolbyVisionPlayback? {
+        DolbyVisionPlayback(sourceProfile: engine.sourceDVProfile,
+                            convertedTo81: engine.dolbyVisionConversion == .profile7ToProfile81,
+                            onSoftwareRoute: engine.videoRoute == .software,
+                            presentsDolbyVision: engine.videoFormat == .dolbyVision,
+                            presentsHDR: engine.videoFormat != .sdr,
+                            panelSupportsDolbyVision: Self.displaySupportsDolbyVision)
+    }
+
+    /// "720p → 1080p (ML)" while the upscale stage runs; nil when it never started.
+    private var upscaleSummary: String? {
+        guard let status = engine.activeUpscale else { return nil }
+        if status.disabledReason != nil { return String(localized: "Stopped") }
+        let size = "\(Int(status.sourceSize.height))p → \(Int(status.targetSize.height))p"
+        guard let ml = status.mlScale else { return "\(size) (MetalFX)" }
+        let mlOnly = status.degraded || abs(status.sourceSize.height * CGFloat(ml) - status.targetSize.height) < 2
+        return mlOnly ? "\(size) (ML)" : "\(size) (ML + MetalFX)"
+    }
+
+    /// What the engine read from the file, for the Details pane.
+    var detailsHost: PlaybackDetails.Host {
+        let hdr: PlaybackDetails.HDRFormat? = switch engine.sourceVideoFormat {
+        case .hdr10: .hdr10
+        case .hdr10Plus: .hdr10Plus
+        case .hlg: .hlg
+        case .sdr, .dolbyVision: nil
+        }
+        return PlaybackDetails.Host(
+            dolbyVision: dolbyVisionPlayback, enhancementLayer: dolbyVisionEnhancementLayer,
+            profile7Mode: engine.sourceDVProfile == 7 ? appliedDolbyVisionMode : nil, upscale: upscaleSummary,
+            dvProfile: engine.sourceDVProfile, dvBLCompatID: engine.sourceDVBLCompatID, hdr: hdr,
+            bitDepth: engine.sourceVideoStreamFormat?.bitDepth, colorMatrix: engine.sourceVideoStreamFormat?.matrix)
+    }
+
+    /// Reads the stream head once more for the RPU's el_type, off the start path.
+    private func probeEnhancementLayer(url: URL, headers: [String: String]) {
+        Task { [weak self] in
+            let layer = await Task.detached(priority: .utility) { () -> DolbyVisionLayerType? in
+                switch try? AetherEngine.probeDolbyVisionEnhancementLayer(url: url, options: LoadOptions(httpHeaders: headers)) {
+                case .fel: .full
+                case .mel: .minimal
+                default: nil
+                }
+            }.value
+            guard let self, self.enhancementLayerURL == url else { return }
+            self.dolbyVisionEnhancementLayer = layer
+        }
+    }
+
+    /// The engine's decoder labels and 1 Hz telemetry for the Details pane; nil fields while idle.
+    func advancedStats() -> AetherAdvancedStats {
+        let t = engine.diagnostics.liveTelemetry
+        return AetherAdvancedStats(
+            backend: engine.activeVideoDecoder,
+            audioBridge: engine.activeAudioDecoder,
+            audioDelivery: Self.audioDeliveryLabel(engine.audioDelivery),
+            instantBitrateMbps: t?.instantBitrateMbps,
+            averageBitrateMbps: t?.averageBitrateMbps,
+            audioBridgeBitrateMbps: t?.audioBridgeBitrateMbps,
+            observedFps: t?.observedFps,
+            droppedFrameCount: t?.droppedFrameCount,
+            forwardBufferSeconds: t?.forwardBufferSeconds,
+            cachedBytes: t?.cachedBytes,
+            networkThroughputMbps: t?.networkThroughputMbps,
+            networkTransferredBytes: t?.networkTransferredBytes,
+            avSyncGapMs: t?.avSyncGapMs,
+            producerRestartCount: t?.producerRestartCount,
+            muxedBytesLifetime: t?.muxedBytesLifetime,
+            serverBytesSentLifetime: t?.serverBytesSentLifetime,
+            serverRequestCount: t?.serverRequestCount,
+            demuxerBytesFetched: t?.demuxerBytesFetched,
+            audioBridgeLiveBytes: t?.audioBridgeLiveBytes,
+            rssMb: t?.rssMb
+        )
+    }
+
+    /// Exhaustive on purpose: a case the engine adds should fail the build here, not render blank.
+    private static func audioDeliveryLabel(_ delivery: AudioDelivery) -> String? {
+        switch delivery {
+        case .none: return nil
+        case .noAudioInSource: return String(localized: "No audio in source")
+        case .streamCopy: return String(localized: "Stream copy")
+        case .bridged: return String(localized: "Bridged")
+        case .decoded: return String(localized: "Decoded")
+        case .droppedNoPipeline: return String(localized: "Video only (audio dropped)")
+        case .playerManaged: return "AVFoundation"
+        }
+    }
 
     /// A still of the loaded file at `seconds`, keyframe-snapped and cached by the engine.
     /// nil when the source cannot open a second reader.
@@ -1320,5 +1498,44 @@ nonisolated private final class SoftwarePiPBridge: NSObject, AVPictureInPictureS
             await self?.player?.skip(by: seconds)
         }
         completionHandler()
+    }
+}
+
+private extension PlaybackState {
+    var transportState: PlaybackTransportState.State {
+        switch self {
+        case .idle: .idle
+        case .loading: .loading
+        case .playing: .playing
+        case .paused: .paused
+        case .seeking: .seeking
+        case .ended: .ended
+        case .error(let message): .error(message)
+        }
+    }
+}
+
+private extension PlaybackTransportState.State {
+    var engineState: PlaybackState {
+        switch self {
+        case .idle: .idle
+        case .loading: .loading
+        case .playing: .playing
+        case .paused: .paused
+        case .seeking: .seeking
+        case .ended: .ended
+        case .error(let message): .error(message)
+        }
+    }
+}
+
+private extension PlaybackPhase {
+    var transportPhase: PlaybackTransportState.Phase {
+        switch self {
+        case .playing: .playing
+        case .paused: .paused
+        case .rebuffering: .rebuffering
+        default: .loading
+        }
     }
 }

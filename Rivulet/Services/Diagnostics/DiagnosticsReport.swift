@@ -70,8 +70,10 @@ enum DiagnosticsReport {
             "plex": plex(),
             "plex_profile": profile(),
             "streaming": streaming(),
+            "captions": captions(),
             "home": home(),
             "other_servers": otherServers(),
+            "library_browse": libraryBrowse(),
             "live_tv": liveTV(),
             "top_shelf": topShelf(),
         ]
@@ -157,6 +159,18 @@ enum DiagnosticsReport {
         return result
     }
 
+    /// What decides when subtitles show: the saved choice, the skip lengths, and the system's
+    /// own caption settings, which the settings snapshot cannot see.
+    private static func captions() -> [String: Any] {
+        [
+            "subtitle_choice": TrackIntentStore.subtitleIntent.map { String(describing: $0) } ?? "none saved",
+            "skip_forward_seconds": Int(InputConfig.tapSeekSeconds),
+            "skip_back_seconds": Int(InputConfig.tapSeekBackSeconds),
+            "system_show_on_skip_back": UniversalPlayerViewModel.systemShowsSubtitlesOnSkipBack(),
+            "system_caption_display": SystemMediaAccessibility.captionDisplayName,
+        ]
+    }
+
     /// Which of the server's connections is in use, described without the address.
     private static func connectionKind(_ url: String, server: PlexDevice?) -> String {
         let scheme = URL(string: url)?.scheme ?? "?"
@@ -176,7 +190,7 @@ enum DiagnosticsReport {
         var result: [String: Any] = [
             "home_users": profiles.homeUsers.count,
             "profiles_loaded": profiles.hasLoadedProfiles,
-            "picker_on_launch": profiles.showProfilePickerOnLaunch,
+            "picker_after": profiles.profilePickerAfter ?? -1,
             "relocks_on_launch": auth.relocksOnLaunch,
             "content_withheld": auth.isContentWithheld,
             "content_owner_is_account": auth.contentOwnerID == 0,
@@ -219,6 +233,24 @@ enum DiagnosticsReport {
             "libraries": store.libraries.count,
             "home_rows": store.homeRows.count,
         ]
+    }
+
+    /// Each library's saved sort, view and Unwatched choice for this profile, by kind (no names).
+    private static func libraryBrowse() -> [[String: Any]] {
+        let settings = LibrarySettingsManager.shared
+        let plex = PlexDataStore.shared.libraries.map { ($0.key, "plex", $0.type) }
+        let others = ServerDataStore.shared.libraries.map {
+            ($0.settingsKey, String($0.providerID.prefix { $0 != ":" }), String(describing: $0.kind))
+        }
+        return (plex + others).map { key, server, kind in
+            [
+                "server": server,
+                "kind": kind,
+                "sort": settings.librarySortOptions[key]?.rawValue ?? "default",
+                "view": settings.savedViewMode(key)?.rawValue ?? "default",
+                "unwatched_only": settings.unwatchedOnly(key),
+            ]
+        }
     }
 
     private static func liveTV() -> [String: Any] {
@@ -277,9 +309,10 @@ enum DiagnosticsReport {
         return result
     }
 
-    /// This process's log since launch, newest last, in four capped groups so one chatty source
+    /// This process's log since launch, newest last, in capped groups so one chatty source
     /// cannot push out the rest: Rivulet's own lines (the launch kept too), its network lines,
-    /// AetherEngine, and errors from everything else. `print` never reaches OSLog; see `DiagLog`.
+    /// AetherEngine, the engine's per-segment lines, and errors from everything else.
+    /// `print` never reaches OSLog; see `DiagLog`.
     nonisolated static func recentLogLines() -> [String: Any] {
         guard let store = try? OSLogStore(scope: .currentProcessIdentifier),
               let entries = try? store.getEntries()
@@ -289,6 +322,8 @@ enum DiagnosticsReport {
         var app = LogBucket(head: 150, tail: 1350)
         var http = LogBucket(head: 0, tail: 400)
         var engine = LogBucket(head: 50, tail: 600)
+        // A pump racing a whole file writes thousands of these in a minute (#676).
+        var segments = LogBucket(head: 0, tail: 150)
         var system = LogBucket(head: 0, tail: 200)
         for case let entry as OSLogEntryLog in entries where entry.level.rawValue >= OSLogEntryLog.Level.notice.rawValue {
             let subsystem = entry.subsystem
@@ -297,12 +332,19 @@ enum DiagnosticsReport {
             if subsystem.hasPrefix("com.rivulet") || subsystem.hasPrefix("com.bain") {
                 entry.category == DiagLog.Category.http.rawValue ? http.add(line) : app.add(line)
             } else if subsystem.hasPrefix("de.superuser404") {
-                engine.add(line)
+                isPerSegment(entry.composedMessage) ? segments.add(line) : engine.add(line)
             } else if isError {
                 system.add("\(line) {\(subsystem)}")
             }
         }
-        return ["app": app.lines, "http": http.lines, "engine": engine.lines, "system_errors": system.lines]
+        return ["app": app.lines, "http": http.lines, "engine": engine.lines,
+                "engine_segments": segments.lines, "system_errors": system.lines]
+    }
+
+    /// Engine lines written once per segment or connection.
+    nonisolated static func isPerSegment(_ message: String) -> Bool {
+        ["] #65 ledger seg-", "[AVIOReader] pump conn start", "[AVIOReader] pump window high water",
+         "[HLSLocalServer] GET /"].contains { message.contains($0) }
     }
 }
 

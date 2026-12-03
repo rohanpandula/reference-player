@@ -558,7 +558,11 @@ private final class UniversalPlaybackInputTarget: PlaybackInputTarget {
                 speedBefore: speedBefore,
                 speedAfter: 0
             )
-            Task { await vm.commitScrub() }
+            // Select on a scrub lands there and plays, as AVKit's does: scrubbing needs a pause.
+            Task {
+                await vm.commitScrub()
+                if !vm.isPlaying { vm.resume() }
+            }
             onResetRemoteInput?()
             vm.showControlsTemporarily()
 
@@ -624,7 +628,6 @@ private final class UniversalPlaybackInputTarget: PlaybackInputTarget {
 
 struct UniversalPlayerView: View {
     @StateObject private var viewModel: UniversalPlayerViewModel
-    @StateObject private var remoteInput = RemoteInputHandler()
     @State private var inputTarget: UniversalPlaybackInputTarget?
     private let inputCoordinator: PlaybackInputCoordinator
     @Environment(\.dismiss) private var dismiss
@@ -717,41 +720,10 @@ struct UniversalPlayerView: View {
             AppHangContext.setScreen("player")
             // Wire up remote input callbacks
             let target = UniversalPlaybackInputTarget(viewModel: viewModel)
-            target.onResetRemoteInput = { [remoteInput] in
-                remoteInput.reset()
-            }
+            // The ring jog and clickpad state belong to `PlayerRemoteInput`, which the container starts.
+            target.onResetRemoteInput = { RemoteInputHandler.active?.reset() }
             inputTarget = target
             inputCoordinator.target = target
-
-            remoteInput.isPostVideoCheck = { [weak viewModel] in
-                viewModel?.postVideoState != .hidden
-            }
-            remoteInput.isPausedCheck = { [weak viewModel] in
-                viewModel?.playbackState == .paused
-            }
-            remoteInput.isControlsFocusCheck = { [weak viewModel] in
-                guard let viewModel else { return false }
-                // A presented rail panel (Info, Up Next, Insights) owns Left/Right
-                // for its own content, and focus inside it is NOT inside the rail,
-                // so `controlsFocusActive` is false there. Without this term the
-                // GameController path kept seeking behind an open popup — the
-                // container's own press handling already stands down for a live
-                // panel (`contentOwnsPresses`), and this is its twin.
-                return viewModel.controlsFocusActive || viewModel.isRailPanelOpen
-            }
-            remoteInput.isScrubberFocusCheck = { [weak viewModel] in
-                viewModel?.scrubberOwnsFocus ?? false
-            }
-            remoteInput.durationCheck = { [weak viewModel] in
-                viewModel?.duration ?? 0
-            }
-            remoteInput.isSkipPillFocusCheck = { [weak viewModel] in
-                viewModel?.skipPillOwnsFocus ?? false
-            }
-            remoteInput.onAction = { [inputCoordinator] action, source in
-                inputCoordinator.handle(action: action, source: source)
-            }
-            remoteInput.startMonitoring()
         }
         .task {
             guard !hasStartedPlayback else { return }
@@ -773,20 +745,15 @@ struct UniversalPlayerView: View {
             if hasStartedPlayback { LiveTVDataStore.shared.endPlaybackGuideHold() }
             // Stop playback first, then detach from Now Playing
             // (audio session must remain active until player stops)
+            WatchTogetherCoordinator.shared.playerClosed(viewModel)
             viewModel.stopPlayback()
             NowPlayingService.shared.detach()
             Task { await viewModel.reportFinalProgress() }
-            remoteInput.stopMonitoring()
-            remoteInput.reset()
             inputCoordinator.invalidate()
             inputTarget = nil
         }
         .onChange(of: viewModel.currentTime) { _, newTime in
             viewModel.reportPlaybackProgress(time: newTime)
-        }
-        .onChange(of: viewModel.playbackState) { _, newState in
-            // Immediately report state changes to the item's server
-            viewModel.reportPlaybackState(newState)
         }
         // System appearance
     }
@@ -812,19 +779,6 @@ struct UniversalPlayerView: View {
                     )
             }
 
-            // Compatibility Notice (e.g., DV fallback)
-            if let notice = viewModel.compatibilityNotice {
-                VStack {
-                    HStack {
-                        Spacer()
-                        compatibilityNoticeView(notice)
-                    }
-                    Spacer()
-                }
-                .transition(.move(edge: .top).combined(with: .opacity))
-                .zIndex(15)
-            }
-
             // Error State. zIndex above the controls overlay so the
             // SwiftUI focus engine sees the error buttons as topmost.
             // The focus container itself (.focusSection + .defaultFocus
@@ -848,9 +802,11 @@ struct UniversalPlayerView: View {
             // Aether route: host the engine's own render surface. It
             // covers both backends (AVPlayerLayer / sample-buffer layer)
             // and survives internal AVPlayer swaps without rebinding.
-            AetherVideoSurfaceView(player: aether, fillsScreen: viewModel.fillsScreen)
+            AetherVideoSurfaceView(player: aether, fillsScreen: viewModel.fillsScreen,
+                                   mover: viewModel.videoSurfaceMover)
         } else if let player = viewModel.player, viewModel.streamURL != nil {
-            AVPlayerLayerView(player: player, fillsScreen: viewModel.fillsScreen)
+            AVPlayerLayerView(player: player, fillsScreen: viewModel.fillsScreen,
+                              mover: viewModel.videoSurfaceMover)
         }
     }
 
@@ -887,27 +843,6 @@ struct UniversalPlayerView: View {
         }
     }
 
-    // MARK: - Compatibility Notice
-
-    private func compatibilityNoticeView(_ message: String) -> some View {
-        Text(message)
-            .font(.callout)
-            .foregroundStyle(.white)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .background(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(Color.white.opacity(0.14))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.18), lineWidth: 1)
-                    )
-                    .shadow(color: .black.opacity(0.35), radius: 12, x: 0, y: 6)
-            )
-            .padding(.trailing, 36)
-            .padding(.top, 24)
-    }
-
     // MARK: - Error View
 
     private func errorView(error: PlayerError) -> some View {
@@ -933,6 +868,8 @@ struct UniversalPlayerView: View {
             return "exclamationmark.triangle.fill"
         case .serverTerminated:
             return "stop.circle.fill"
+        case .serverRefused:
+            return "exclamationmark.icloud.fill"
         case .engineFailure(let kind, _):
             // Reuse the one engine-kind taxonomy instead of opening a third
             // switch over the same strings. "Is this a network thing or a
@@ -970,6 +907,8 @@ struct UniversalPlayerView: View {
             return String(localized: "Playback Error")
         case .serverTerminated:
             return String(localized: "Playback Stopped")
+        case .serverRefused:
+            return String(localized: "Server Can't Play This")
         case .engineFailure(let kind, _):
             switch DirectPlayFailureKind(engineKind: kind) {
             case .network: return String(localized: "Connection Problem")

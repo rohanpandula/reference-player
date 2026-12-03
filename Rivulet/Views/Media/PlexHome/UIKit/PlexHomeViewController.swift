@@ -24,9 +24,8 @@ nonisolated struct HomeSectionID: Hashable, Sendable {
     /// button) and the paginated poster grid below the hub rows.
     static let sortHeader = HomeSectionID(raw: "sortHeader")
     static let grid = HomeSectionID(raw: "grid")
-    /// Favorites-mode-only: the two rows, movies then shows.
-    static let favoriteMovies = HomeSectionID(raw: "favorites.movies")
-    static let favoriteShows = HomeSectionID(raw: "favorites.shows")
+    /// Favorites-mode-only: the albums row below the poster grid.
+    static let favoriteAlbums = HomeSectionID(raw: "favorites.albums")
     /// Library-mode-only: the library's Collections shelf. Each library key
     /// has its own cached controller, so the id cannot collide.
     static let libraryCollections = HomeSectionID(raw: "collections")
@@ -61,8 +60,10 @@ enum HomeMode {
     /// entry (issue #287). Entries are Discover metadata, so the tiles,
     /// the tap and the tile menu all reuse the Home watchlist row's paths.
     case watchlist
-    /// Favorites surface: no hero, one poster grid of every server's favorite
-    /// movies and shows (`FavoritesFeed`), merged by title, whole in page 0.
+    /// Favorites surface: a library page fed by `FavoritesFeed` instead of a server library. Every
+    /// server's favorite movies, shows and albums arrive as each server answers (`FavoritesFeed.arrivals`);
+    /// the library page's hero, header (count, sort, filter) and poster grid draw them through
+    /// `FavoritesPage`, with the albums, which are square, in a row below the grid.
     case favorites
     /// Collection page: one Plex collection's members as a poster grid under
     /// the collection's title. `ref.itemID` is the collection ratingKey.
@@ -127,6 +128,8 @@ enum HomeSectionKind: Equatable {
     case searchPeople
     /// Home only — the Year in Review banner, one card.
     case yearInReview
+    /// Home only — Favorite Channels (#623): What's On's Favorites cards, from `liveCards`.
+    case liveChannels
 }
 
 struct HomeSectionData {
@@ -156,6 +159,8 @@ struct HomeSectionData {
     var sourceBadge: String? = nil
     /// Search's People row.
     var people: [MediaPerson] = []
+    /// The Favorite Channels row.
+    var liveCards: [LiveCardItem] = []
 
     /// True when this section holds music (artist/album/track). Sections are
     /// content-uniform (a whole row / library is music or not), so the first
@@ -223,6 +228,23 @@ struct HomeSectionData {
             hubKey: nil,
             hubIdentifier: nil
         )
+    }
+
+    static func liveChannels(cards: [LiveCardItem]) -> HomeSectionData {
+        var section = HomeSectionData(
+            id: HomeSectionID(raw: FavoriteChannelsRow.identifier),
+            kind: .liveChannels,
+            title: FavoriteChannelsRow.title,
+            headerStyle: .swiftUIInfiniteRow,
+            totalSize: nil,
+            items: [],
+            watchlistItems: [],
+            heroItems: [],
+            hubKey: nil,
+            hubIdentifier: FavoriteChannelsRow.identifier
+        )
+        section.liveCards = cards
+        return section
     }
 
     static func recommendations(items: [MediaItem]) -> HomeSectionData {
@@ -492,7 +514,13 @@ final class PlexHomeViewController: UIViewController {
         // Library mode restores the persisted per-library sort; Home never reads gridSort.
         if case .library(let key, _) = mode {
             self.gridSort = LibrarySettingsManager.shared.getSortOption(for: key)
-            self.libraryFilter = Self.sessionFilters[key] ?? .none
+            var filter = Self.sessionFilters[key] ?? .none
+            filter.unwatchedOnly = LibrarySettingsManager.shared.unwatchedOnly(key)
+            self.libraryFilter = filter
+        } else if case .favorites = mode {
+            let saved = LibrarySettingsManager.shared.getSortOption(for: FavoritesPage.libraryKey)
+            self.gridSort = FavoritesPage.sortOptions.contains(saved) ? saved : .titleAsc
+            self.libraryFilter = LibraryFilter.remembered(FavoritesPage.libraryKey)
         } else {
             self.gridSort = .addedAtDesc
         }
@@ -509,10 +537,6 @@ final class PlexHomeViewController: UIViewController {
     required init?(coder: NSCoder) { fatalError("init(coder:) not supported") }
 
     deinit {
-        // Diagnostic for the launch double-build: confirms whether the
-        // discarded first instance actually deallocates. Cancellables release
-        // with the instance, and the scroll display link holds only a weak
-        // proxy (see DisplayLinkProxy), so nothing here can pin the VC.
         StartupTimer.mark("PlexHomeVC deinit")
     }
 
@@ -546,6 +570,7 @@ final class PlexHomeViewController: UIViewController {
     private var backgroundBlurView: UIVisualEffectView!
     private var backdropView: HeroBackdropView!
     private var collectionView: UICollectionView!
+    private lazy var nativeScroll = NativeFocusScrollCoordinator(scrollView: collectionView)
     private var dataSource: UICollectionViewDiffableDataSource<HomeSectionID, HomeItemID>!
 
     /// Leading-edge guide that stops fast Left swipes escaping to the sidebar mid-row. `didUpdateFocus`
@@ -664,7 +689,7 @@ final class PlexHomeViewController: UIViewController {
     /// in server order.
     private var gridShowsCollections = false
     /// Genre, Decade and Unwatched on the Titles grid of a video library, kept per library for the
-    /// session (never persisted).
+    /// session. Unwatched also persists per profile (`LibrarySettingsManager.unwatchedOnly`).
     private var libraryFilter = LibraryFilter.none
     private var filterOptions = LibraryFilterOptions()
     private static var sessionFilters: [String: LibraryFilter] = [:]
@@ -680,19 +705,7 @@ final class PlexHomeViewController: UIViewController {
     private var stripIdleWork: DispatchWorkItem?
     private var gridSectionIndex: Int? { sectionsSnapshot.firstIndex(where: { $0.kind == .grid }) }
 
-    // MARK: Fast scroll (held Up/Down)
-    //
-    // After ~1.5s of a held arrow tvOS hands focus to its hidden fast-scroll index bar, which cannot
-    // scroll this self-driven collection. That hand-off is the fast-mode signal: the offset is driven
-    // here while the arrow stays down, and release lands focus on the centre tile.
-
-    /// Up/Down arrow currently held, tracked at the controller so a hold that
-    /// began on a tile is still known once focus sits on the hidden bar.
-    private var heldArrow: UIPress.PressType?
     private var isOnSystemIndexBar = false
-    private var fastScrollLink: CADisplayLink?
-    private var fastScrollStart: CFTimeInterval = 0
-    private var fastScrollLastTick: CFTimeInterval = 0
     /// The single item id of the sort-header section.
     private static let sortHeaderItemID = HomeItemID(sectionID: .sortHeader, itemID: "sort-header")
 
@@ -707,7 +720,7 @@ final class PlexHomeViewController: UIViewController {
     private var isLoadingRecommendations = false
     private var recommendationsError: String?
     /// Home's Year in Review, once loaded for this profile; nil shows no card.
-    private var yearInReview: YearInReview?
+    private var yearInReview: YearInReviewSession?
 
     /// Empty-state copy for the current surface; Discover is TMDB-fed, so it never blames the library.
     private var emptyStateMessage: String {
@@ -739,7 +752,7 @@ final class PlexHomeViewController: UIViewController {
         switch mode {
         case .home:
             return HeroSources.isEnabled
-        case .library:
+        case .library, .favorites:
             return (UserDefaults.standard.object(forKey: "showLibraryHero") as? Bool) ?? true
         case .discover:
             return true  // Discover always leads with the hero carousel
@@ -749,7 +762,7 @@ final class PlexHomeViewController: UIViewController {
             return false  // Watchlist is the grid alone
         case .collection, .playlist:
             return false  // A collection page is its title and grid
-        case .playlists, .favorites:
+        case .playlists:
             return false  // The grid alone, like Watchlist
         }
     }
@@ -900,17 +913,18 @@ final class PlexHomeViewController: UIViewController {
                 updateHomeState()
                 refreshDiscoverHeroState()
                 updateBackdropForCurrentHeroItem()
+                await discoverModel.checkOwnership()
+                refreshDiscoverHeroState()
             }
-            // The sidebar builds LibraryGUIDIndex in the background; on cold
-            // launch our load() races it and the in-library set comes up
-            // empty (every hero/tile shows Watchlist instead of Play).
-            // Re-derive matches whenever the index repopulates.
-            NotificationCenter.default.publisher(for: .libraryGUIDIndexDidUpdate)
+            // The other servers sign in after launch: ask again when they arrive or go.
+            ServerDataStore.shared.$sources
+                .dropFirst()
+                .removeDuplicates()
                 .receive(on: DispatchQueue.main)
                 .sink { [weak self] _ in
                     guard let self else { return }
                     Task { @MainActor in
-                        await self.discoverModel.refreshLibraryMatches()
+                        await self.discoverModel.checkOwnership()
                         self.refreshDiscoverHeroState()
                     }
                 }
@@ -943,9 +957,6 @@ final class PlexHomeViewController: UIViewController {
             // page 0 loads.
             collectionFocusAnchor.frame = .zero
             view.addSubview(collectionFocusAnchor)
-            // A 416-member collection is 70 rows: keep tvOS's fast-scroll
-            // index bar invisible, as library mode does. It still takes focus
-            // on a held Up/Down, which starts the page's own fast scroll.
             collectionView.showsVerticalScrollIndicator = false
             collectionView.indexDisplayMode = .alwaysHidden
             loadGridPage(containing: 0)
@@ -1079,6 +1090,7 @@ final class PlexHomeViewController: UIViewController {
         guard case .search = mode, rawQuery != searchQuery else { return }
         searchQuery = rawQuery
         let trimmed = trimmedSearchQuery
+        ExtrasStage.search(trimmed)
         // A new query shows its results from the top. Without this the page
         // keeps whatever offset the last visit left, so the first row is
         // scrolled out of sight above the viewport and a Down press off the
@@ -1500,12 +1512,7 @@ final class PlexHomeViewController: UIViewController {
         guard let minYAfter = firstItemMinY(ofSection: focusedID) else { return }
         let oldY = collectionView.contentOffset.y
         let newY = max(-collectionView.adjustedContentInset.top, oldY + minYAfter - minYBefore)
-        collectionView.contentOffset.y = newY
-        // A focus scroll in flight follows its target; move it too or the
-        // scroll pulls the page back by the shift.
-        if offsetLink != nil {
-            offsetTargetY += newY - oldY
-        }
+        nativeScroll.shiftOffset(to: CGPoint(x: collectionView.contentOffset.x, y: newY))
     }
 
     private func firstItemMinY(ofSection id: HomeSectionID) -> CGFloat? {
@@ -1525,6 +1532,8 @@ final class PlexHomeViewController: UIViewController {
         // Collections state: the grid is `libraryCollections`, already whole,
         // so `willDisplay`'s look-ahead paging goes inert.
         guard !gridShowsCollections else { return }
+        // Favorites fill as each server answers, not by page.
+        if favoritesPage { loadFavorites(); return }
         guard index >= 0,
               gridItems.isEmpty || index < gridItems.count else { return }
         let pageSize = gridPageSize
@@ -1545,13 +1554,6 @@ final class PlexHomeViewController: UIViewController {
                 let lists = try await provider.videoPlaylists()
                 if let self, self.gridGeneration == generation { self.loadedPlaylists = lists }
                 return (lists.map(\.item), lists.count)
-            }
-        } else if case .favorites = mode {
-            // Every server's favorites, merged by title, in page 0.
-            fetchPage = { start in
-                guard start == 0 else { return ([], nil) }
-                let items = await FavoritesFeed.load(from: PersonalHomeRows.providers)
-                return (items, items.count)
             }
         } else if case .playlist(let playlist) = mode {
             // Every entry in page 0. Kept whole beside the grid, which has only their items.
@@ -1580,7 +1582,7 @@ final class PlexHomeViewController: UIViewController {
             let map = mediaItemMapper()
             if case .library(let key, _) = mode {
                 let sort = gridSort.apiParameter
-                let filters = PlexProvider.filterQuery(libraryFilter)
+                let filters = PlexProvider.filterQuery(libraryFilter, showLibrary: currentLibraryType == "show")
                 fetchPage = { start in
                     let result = try await network.getLibraryItemsWithTotal(
                         serverURL: serverURL,
@@ -1641,13 +1643,6 @@ final class PlexHomeViewController: UIViewController {
                 for (offset, item) in result.items.enumerated() where slots.contains(start + offset) {
                     self.gridItems[start + offset] = item
                 }
-                // Favorites show the list as two rows, not a grid of slots: rebuild and repaint them.
-                if case .favorites = self.mode {
-                    self.applySnapshot(animated: false)
-                    self.reconfigureFavoriteTiles()
-                    self.updateHomeState()
-                    return
-                }
                 // Same slot count: the identities are unchanged, so patch the page into the
                 // rendered sections instead of rebuilding a snapshot of every slot in the library.
                 if !countChanged, let grid = self.sectionsSnapshot.firstIndex(where: {
@@ -1675,11 +1670,10 @@ final class PlexHomeViewController: UIViewController {
 
     /// Re-vend the cells of a landed page. Slot identifiers never change, so
     /// `applySnapshot` alone leaves the placeholder cards on screen.
-    /// Repaints both favorites rows in place: a reload keeps their ids, not their tiles.
+    /// Repaints the favorites tiles in place: a reload keeps their ids, not what the tiles show.
     private func reconfigureFavoriteTiles() {
         var snap = dataSource.snapshot()
-        let ids = [HomeSectionID.favoriteMovies, .favoriteShows]
-            .filter(snap.sectionIdentifiers.contains)
+        let ids = [HomeSectionID.grid, .favoriteAlbums].filter(snap.sectionIdentifiers.contains)
             .flatMap { snap.itemIdentifiers(inSection: $0) }
         guard !ids.isEmpty else { return }
         snap.reconfigureItems(ids)
@@ -1782,13 +1776,11 @@ final class PlexHomeViewController: UIViewController {
               entry.offset < gridItems.count,
               let attrs = collectionView.layoutAttributesForItem(at: IndexPath(item: entry.offset, section: gridSection))
         else { return }
-        offsetLink?.invalidate()
-        offsetLink = nil
+        nativeScroll.cancel()
         // Centre the row, which is where the focus-scroll puts it anyway, so
         // landing on it afterwards does not move the grid a second time.
         let target = attrs.frame.midY - collectionView.bounds.height / 2
-        let maxOffset = max(0, collectionView.contentSize.height - collectionView.bounds.height)
-        collectionView.contentOffset = CGPoint(x: 0, y: max(-collectionView.adjustedContentInset.top, min(target, maxOffset)))
+        collectionView.contentOffset = nativeScroll.clamped(CGPoint(x: 0, y: target))
         collectionView.layoutIfNeeded()
         pendingGridFocusItem = entry.offset
     }
@@ -1888,7 +1880,7 @@ final class PlexHomeViewController: UIViewController {
 
     /// The sort menu: this library's options, the active one checked.
     private func sortMenu() -> UIMenu {
-        let options = providerLibrary.map { library in
+        let options = favoritesPage ? FavoritesPage.sortOptions : providerLibrary.map { library in
             MediaProviderRegistry.shared.provider(for: library.providerID)?.sortOptions(for: library.kind)
                 ?? LibrarySortOption.expressible(for: library.kind)
         } ?? LibrarySortOption.options(for: currentLibraryType)
@@ -1904,6 +1896,12 @@ final class PlexHomeViewController: UIViewController {
     /// The snapshot + sort-header reconfigure run immediately so the sort
     /// name flips on selection rather than after the fetch resolves.
     private func applySort(_ option: LibrarySortOption) {
+        if favoritesPage, option != gridSort {
+            gridSort = option
+            LibrarySettingsManager.shared.setSortOption(option, for: FavoritesPage.libraryKey)
+            reapplyFavorites(refreshHero: true)
+            return
+        }
         guard case .library(let key, _) = mode, option != gridSort else { return }
         gridSort = option
         LibrarySettingsManager.shared.setSortOption(option, for: key)
@@ -1920,6 +1918,7 @@ final class PlexHomeViewController: UIViewController {
 
     /// Movie and TV libraries filter their Titles grid; music, mixed and the rest do not.
     private var offersFilters: Bool {
+        if favoritesPage { return true }
         guard case .library = mode, !gridShowsCollections else { return false }
         if let providerLibrary { return providerLibrary.kind == .movies || providerLibrary.kind == .shows }
         return currentLibraryType == "movie" || currentLibraryType == "show"
@@ -1928,15 +1927,30 @@ final class PlexHomeViewController: UIViewController {
     /// The View menu's filter group, nil where the library has none.
     private func filterMenu() -> UIMenu? {
         guard offersFilters else { return nil }
-        return LibraryFilterMenu.menu(libraryFilter, options: filterOptions) { [weak self] in self?.applyFilter($0) }
+        return LibraryFilterMenu.menu(libraryFilter, options: favoritesPage ? FavoritesPage.filterOptions : filterOptions) {
+            [weak self] in self?.applyFilter($0)
+        }
     }
 
     /// Reloads page 1 under the new filter, the way a sort change does; the header cell is
     /// re-vended in place, so focus stays on the View button.
     private func applyFilter(_ filter: LibraryFilter) {
+        if favoritesPage, filter != libraryFilter {
+            libraryFilter = filter
+            LibraryFilter.remember(filter, for: FavoritesPage.libraryKey)
+            // Rows out, then back in, as a library reloads on a new sort: their tiles come back fresh,
+            // never with a focused look left from before. The header, holding focus, stays.
+            var cleared = dataSource.snapshot()
+            cleared.deleteSections([HomeSectionID.grid, .favoriteAlbums].filter(cleared.sectionIdentifiers.contains))
+            dataSource.apply(cleared, animatingDifferences: false)
+            reapplyFavorites(refreshHero: true)
+            DispatchQueue.main.async { [weak self] in self?.resetStaleTileFocus() }
+            return
+        }
         guard case .library(let key, _) = mode, filter != libraryFilter else { return }
         libraryFilter = filter
         Self.sessionFilters[key] = filter.isActive ? filter : nil
+        LibrarySettingsManager.shared.setUnwatchedOnly(filter.unwatchedOnly, for: key)
         resetGrid()
         pageZero = .loading
         applySnapshot(animated: false)
@@ -1944,6 +1958,107 @@ final class PlexHomeViewController: UIViewController {
         loadGridPage(containing: 0)
         loadAlphabetIndex()
         updateHomeState()
+    }
+
+    /// The Hero switch as of the last Favorites snapshot; nil before the first.
+    private var favoritesHeroShown: Bool?
+
+    private var favoritesPage: Bool { if case .favorites = mode { true } else { false } }
+
+    /// Every favorite loaded so far, arrival order.
+    private var favoritesLoaded: [MediaItem] { gridItems.compactMap { $0 } }
+
+    /// The poster grid: movies and shows under the filter, in the sort's order.
+    private var favoritesVideos: [MediaItem] {
+        FavoritesPage.videos(favoritesLoaded, filter: libraryFilter, sort: gridSort)
+    }
+
+    private var favoritesAlbums: [MediaItem] { FavoritesPage.albums(favoritesLoaded, filter: libraryFilter) }
+
+    /// The hero's slides, held between snapshots: later servers' answers do not reshuffle a slide the viewer is on.
+    private var favoritesHero: [MediaItem] = []
+    private var favoritesTask: Task<Void, Never>?
+
+    /// Asks every server for its favorites at once and adds tiles as each answers. The first load
+    /// appends, so nothing under focus is reloaded; a refresh gathers the new list aside and swaps it
+    /// in once, as the library's grid re-requests its pages.
+    private func loadFavorites() {
+        guard gridPagesRequested.insert(0).inserted else { return }
+        favoritesTask?.cancel()
+        let generation = gridGeneration
+        let isFirst = gridItems.isEmpty
+        favoritesTask = Task { @MainActor [weak self] in
+            var fresh: [MediaItem] = []
+            for await batch in FavoritesFeed.arrivals(from: PersonalHomeRows.providers, kinds: PersonalRows.favoriteKinds) {
+                guard let self, generation == self.gridGeneration else { return }
+                if isFirst {
+                    self.gridItems = FavoritesPage.arrived(self.favoritesLoaded, batch)
+                    if self.favoritesHero.isEmpty { self.favoritesHero = self.heroForFavorites() }
+                    self.reapplyFavorites()
+                    self.updateHomeState()
+                } else {
+                    fresh = FavoritesPage.arrived(fresh, batch)
+                }
+            }
+            guard let self, generation == self.gridGeneration else { return }
+            if !isFirst { self.gridItems = fresh }
+            self.pageZero = .loaded
+            self.reapplyFavorites(refreshHero: true, repaint: !isFirst)
+            self.updateHomeState()
+        }
+    }
+
+    private func heroForFavorites() -> [MediaItem] {
+        showHomeHero ? FavoritesPage.heroItems(favoritesVideos) : []
+    }
+
+    /// Favorites after a new list, sort or filter: the grid, the hero and the header's count and labels again.
+    /// The tile in focus keeps its place on screen while tiles come in around it, and the hero cell,
+    /// whose id never changes, is re-vended when its slides do.
+    private func reapplyFavorites(refreshHero: Bool = false, repaint: Bool = false) {
+        favoritesHeroShown = showHomeHero
+        if refreshHero { favoritesHero = heroForFavorites() }
+        let focused = (UIFocusSystem.focusSystem(for: view)?.focusedItem as? UIView)
+            .flatMap { $0.isDescendant(of: collectionView) ? $0 : nil }
+        func screenY(_ view: UIView) -> CGFloat {
+            view.convert(view.bounds, to: collectionView).minY - collectionView.contentOffset.y
+        }
+        let anchor = focused.map(screenY)
+        // A focused grid tile that no arrival moved a row needs no correcting.
+        let oldGrid = sectionsSnapshot.first { $0.kind == .grid }?.items ?? []
+        let focusedTile = TileLongPress.focusedCell(in: collectionView)
+            .flatMap { sectionsSnapshot[safe: $0.section]?.kind == .grid ? oldGrid[safe: $0.item]?.ref : nil }
+        let hero = { self.sectionsSnapshot.first { $0.kind == .hero }?.heroMediaItems.map(\.ref) }
+        let before = hero()
+        applySnapshot(animated: false)
+        refreshSortHeaderCount()
+        if hero() != before {
+            heroCurrentIndex = 0
+            reconfigureHeroCell()
+        }
+        updateBackdropForCurrentHeroItem()
+        if repaint { reconfigureFavoriteTiles() }
+        let rowShift = focusedTile.flatMap {
+            FavoritesPage.focusRowShift(from: oldGrid, to: favoritesVideos, focused: $0, columns: MediaRowMetrics.posterFullCount)
+        }
+        if let focused, let anchor, focused.window != nil, rowShift != 0 {
+            collectionView.layoutIfNeeded()
+            let moved = screenY(focused) - anchor
+            if abs(moved) > 0.5 {
+                let y = max(-collectionView.adjustedContentInset.top, collectionView.contentOffset.y + moved)
+                nativeScroll.shiftOffset(to: CGPoint(x: collectionView.contentOffset.x, y: y))
+            }
+        }
+    }
+
+    /// Clears the focused look TVPosterView sometimes leaves on unfocused tiles
+    /// (`PosterCell.resetStaleFocusAppearance`), here every tile of every visible row.
+    private func resetStaleTileFocus() {
+        func walk(_ view: UIView) {
+            if let cell = view as? PosterCell { cell.resetStaleFocusAppearance(); return }
+            view.subviews.forEach(walk)
+        }
+        walk(collectionView)
     }
 
     /// Fetches the genres and decades once per page; the menu shows the Unwatched toggle until they land.
@@ -2061,6 +2176,8 @@ final class PlexHomeViewController: UIViewController {
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        // Favorites shown again (from Home or the sidebar) shows no tile left looking focused.
+        if favoritesPage { resetStaleTileFocus() }
         // Collection page: own Menu from the start of the blur-fade (see
         // handleMenuBack). The library that presented it already installed
         // the interceptor; viewDidAppear registering again is harmless.
@@ -2082,7 +2199,6 @@ final class PlexHomeViewController: UIViewController {
             Task { await refreshPageAfterWatchStateChange() }
         }
         refreshYearInReview()
-        if !isDrillInPage { HalloweenBats.showIfHalloween(in: view) }
         if let window = view.window {
             MenuPressInterceptor.install(in: window)
             MenuPressInterceptor.register(self)
@@ -2091,6 +2207,7 @@ final class PlexHomeViewController: UIViewController {
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        nativeScroll.settle()
         backdropView.setActive(false)
         // Stop taking Menu presses the moment the page leaves the screen, and
         // keep the handler list from growing by one per page visited. A fresh
@@ -2156,6 +2273,12 @@ final class PlexHomeViewController: UIViewController {
         let prevInside = context.previouslyFocusedView?.isDescendant(of: collectionView) == true
         let nextInside = context.nextFocusedView?.isDescendant(of: collectionView) == true
         guard !prevInside, nextInside else { return }
+        // Focus back on Favorites clears a focused look a rebuilt row's tiles were left with, at
+        // once before the move animates and again once it ends.
+        if favoritesPage {
+            resetStaleTileFocus()
+            coordinator.addCoordinatedAnimations(nil) { [weak self] in self?.resetStaleTileFocus() }
+        }
         let landed = context.nextFocusedView
         for case let row as ShelfRowCell in collectionView.visibleCells {
             let landedIndex = row.rowCollectionView.visibleCells.first {
@@ -2180,7 +2303,10 @@ final class PlexHomeViewController: UIViewController {
     /// (home, library, discover) tops out at the hero; Search has no hero, so
     /// its first section is the top.
     private var topSectionIndex: Int {
-        heroSectionIndex ?? (isDrillInPage ? gridSectionIndex : nil) ?? 0
+        // The Favorites header sits above the first row; the first row stays the top, so Menu
+        // from it (or from the header) goes to the sidebar as it did without the header.
+        if case .favorites = mode, case .sortHeader? = sectionsSnapshot.first?.kind, sectionsSnapshot.count > 1 { return 1 }
+        return heroSectionIndex ?? (isDrillInPage ? gridSectionIndex : nil) ?? 0
     }
 
     /// Set while a staged Menu back is pulling focus to the top section. Only
@@ -2336,6 +2462,8 @@ final class PlexHomeViewController: UIViewController {
         // the guard below clears the backdrop.
         var isMediaItemHero = providerLibrary != nil
         if case .discover = mode { isMediaItemHero = true }
+        // The Favorites hero is MediaItems too; read as Plex's, its empty list cleared the first slide.
+        if case .favorites = mode { isMediaItemHero = true }
         let isHomeMediaHero = { if case .home = mode { homeHeroSource != .plex } else { false } }()
         if isMediaItemHero || isHomeMediaHero || heroShowsList {
             // Home's list is computed rather than read off the snapshot: the
@@ -2389,20 +2517,12 @@ final class PlexHomeViewController: UIViewController {
                         titleCheck: HeroTitleCheck(logo: request.logoURL, title: item.showTitle, tmdb: item.heroTMDB))
     }
 
-    /// Discover hero Play, shown only for library-matched items: plays the match directly, falling back
-    /// to the carousel.
+    /// Discover hero Play, shown only for owned titles: plays a server's copy, falling back to the detail.
     private func discoverHeroPlay(_ item: MediaItem) {
-        guard let heroTMDB = discoverListItems[.hero],
-              let index = heroIndex(of: item, in: heroTMDB)
-        else { return }
-        let tmdbItem = heroTMDB[index]
-        Task { @MainActor in
-            // Matched in the library: play the file directly, like the home hero's Play.
-            if let metadata = await discoverModel.libraryMatch(for: tmdbItem) {
-                playItemDirectly(metadata)
-            } else {
-                discoverHeroInfo(item)
-            }
+        if let copy = discoverModel.copies[item.ref] {
+            playResolvingEpisode(copy)
+        } else {
+            discoverHeroInfo(item)
         }
     }
 
@@ -2410,7 +2530,7 @@ final class PlexHomeViewController: UIViewController {
     /// Watchlist (with current on/off state) otherwise.
     private func applyDiscoverHeroState(for item: MediaItem, on cell: HeroOverlayCell?) {
         guard case .discover = mode, let cell else { return }
-        let matched = item.tmdbID.map { discoverModel.inLibraryTMDBIds.contains($0) } ?? false
+        let matched = discoverModel.copies[item.ref] != nil
         let onWatchlist = item.tmdbID.map { watchlistService.contains(tmdbId: $0) } ?? false
         cell.overlay.setMediaItemPrimaryAction(matchedInLibrary: matched, isOnWatchlist: onWatchlist)
     }
@@ -2466,35 +2586,13 @@ final class PlexHomeViewController: UIViewController {
         }
     }
 
-    /// Toggle the Plex Discover watchlist for a TMDB-mapped MediaItem.
-    /// Shared by the hero pill and tile context menus.
+    /// The hero's Watchlist button for a TMDB title: Discover's slides and Home's Watchlist slides.
     private func toggleDiscoverWatchlist(for item: MediaItem, completion: (() -> Void)? = nil) {
-        guard let tmdbID = item.tmdbID else { return }
-        // Resolve the original TMDB item for full add-payload fields.
-        let tmdbItem = discoverListItems.values.lazy
-            .compactMap { $0.first(where: { $0.id == tmdbID }) }
-            .first
-        let guid = "tmdb://\(tmdbID)"
+        guard let entry = PlexWatchlistItem(tmdb: item), let guid = entry.primaryGUID else { return }
         Task { @MainActor in
             if watchlistService.contains(guid: guid) {
                 await watchlistService.remove(guid: guid)
-            } else if let tmdbItem {
-                let watchType: PlexWatchlistItem.WatchlistType = tmdbItem.mediaType == .movie ? .movie : .show
-                let yearInt: Int? = {
-                    guard let raw = tmdbItem.releaseDate?.prefix(4), !raw.isEmpty else { return nil }
-                    return Int(raw)
-                }()
-                let posterURL: URL? = tmdbItem.posterPath.flatMap {
-                    URL(string: "https://image.tmdb.org/t/p/w500\($0)")
-                }
-                let entry = PlexWatchlistItem(
-                    id: guid,
-                    title: tmdbItem.title,
-                    year: yearInt,
-                    type: watchType,
-                    posterURL: posterURL,
-                    guids: [guid]
-                )
+            } else {
                 await watchlistService.add(guid: guid, item: entry)
             }
             completion?()
@@ -2507,10 +2605,7 @@ final class PlexHomeViewController: UIViewController {
     /// Library-matched items are upgraded first so the chrome offers Play;
     /// metadata-only items get the Watchlist-primary chrome.
     private func discoverHeroInfo(_ item: MediaItem) {
-        Task { @MainActor in
-            let upgraded = await upgradeDiscoverItems([item]).first ?? item
-            presentStandaloneExpandedDetail(upgraded)
-        }
+        presentStandaloneExpandedDetail(upgradeDiscoverItems([item]).first ?? item)
     }
 
     private func heroIndex(of item: MediaItem, in tmdbItems: [TMDBListItem]) -> Int? {
@@ -2532,31 +2627,10 @@ final class PlexHomeViewController: UIViewController {
         applyDiscoverHeroState(for: section.heroMediaItems[heroCurrentIndex], on: cell)
     }
 
-    /// Swap library-matched TMDB items for their provider-backed MediaItems
-    /// so the carousel / detail chrome offers Play + Watched for content the
-    /// user owns; metadata-only items keep the Watchlist primary. Lookups are
-    /// in-memory (LibraryGUIDIndex); the matched items arrive in one batched fetch.
-    private func upgradeDiscoverItems(_ items: [MediaItem]) async -> [MediaItem] {
-        guard let serverURL = authManager.selectedServerURL,
-              let token = authManager.selectedServerToken else { return items }
-        let providerID = MediaProviderRegistry.shared.plexProvider?.id ?? "plex:\(serverURL)"
-        var matches: [(index: Int, entry: LibraryGUIDIndex.Entry)] = []
-        for (i, item) in items.enumerated() {
-            guard let decoded = TMDBMediaMapper.decodeItemID(item.ref.itemID),
-                  item.isMetadataOnly,
-                  discoverModel.inLibraryTMDBIds.contains(decoded.tmdbId),
-                  let entry = await LibraryGUIDIndex.shared.lookup(tmdbId: decoded.tmdbId, type: decoded.type)
-            else { continue }
-            matches.append((i, entry))
-        }
-        guard !matches.isEmpty else { return items }
-        let owned = await LibraryGUIDIndex.items(for: matches.map(\.entry), serverURL: serverURL, authToken: token)
-        var out = items
-        for match in matches {
-            guard let plex = owned[match.entry.ratingKey] else { continue }
-            out[match.index] = PlexMediaMapper.item(plex, providerID: providerID, serverURL: serverURL, authToken: token)
-        }
-        return out
+    /// Swap owned TMDB items for a server's copy so the carousel / detail chrome offers Play + Watched;
+    /// metadata-only items keep the Watchlist primary.
+    private func upgradeDiscoverItems(_ items: [MediaItem]) -> [MediaItem] {
+        items.map { discoverModel.copies[$0.ref] ?? $0 }
     }
 
     // MARK: - State overlays (loading / empty / error / not-connected,
@@ -2843,6 +2917,8 @@ final class PlexHomeViewController: UIViewController {
         // guess collapsed the field on the way down and never restored it.
         if case .search = mode {
             setContentScrollView(collectionView, for: .top)
+            // The grid keyboard sits beside this page; a shelf scrolled past its edge must not draw behind it.
+            view.clipsToBounds = true
         }
         // No hero: 48pt of room above the first row.
         updateContentTopInset()
@@ -2854,9 +2930,6 @@ final class PlexHomeViewController: UIViewController {
             collectionView.remembersLastFocusedIndexPath = true
         }
         collectionView.clipsToBounds = false
-        // We drive every vertical move from `didUpdateFocusIn`. Left enabled, the engine's own scroll
-        // animator races the CADisplayLink driver in `animateContentOffset` and stutters.
-        collectionView.isScrollEnabled = false
 
         // Select long-press on a grid tile → tile action menu. Our own
         // recognizer: the system context-menu path never engages on tvOS 26
@@ -2898,9 +2971,6 @@ final class PlexHomeViewController: UIViewController {
         // Hidden until focus is in the grid, so Right from a hub row's last
         // tile cannot land on it and jump a grid the user is not looking at.
         if case .library = mode {
-            // tvOS's fast-scroll index bar stays invisible. It still takes
-            // focus ~1.5s into a held Up/Down (see didUpdateFocusIn); that
-            // hand-off is the signal for our own fast scroll below.
             collectionView.showsVerticalScrollIndicator = false
             collectionView.indexDisplayMode = .alwaysHidden
             alphabetBar.translatesAutoresizingMaskIntoConstraints = false
@@ -2956,10 +3026,15 @@ final class PlexHomeViewController: UIViewController {
             return makeHubSectionLayout(section: section, isContinueWatching: false)
         case .searchPeople:
             return makeHubSectionLayout(section: section, isContinueWatching: false, tile: MediaRowMetrics.person)
+        case .liveChannels:
+            // The Live TV card: its frame is its artwork.
+            let card = CGSize(width: MediaRowMetrics.liveWidth, height: MediaRowMetrics.liveHeight)
+            return makeHubSectionLayout(section: section, isContinueWatching: false,
+                                        tile: MediaRowMetrics.Tile(art: card, growth: .zero))
         case .recommendationsLoading, .recommendationsError:
             return makeRecommendationsStateLayout()
         case .sortHeader:
-            return makeSortHeaderSectionLayout()
+            return makeSortHeaderSectionLayout(belowHero: sectionIndex > 0 && sectionsSnapshot[sectionIndex - 1].kind == .hero)
         case .grid, .watchlistGrid:
             return makeGridSectionLayout(section: section)
         case .searchPrompt, .searchState:
@@ -2971,7 +3046,8 @@ final class PlexHomeViewController: UIViewController {
 
     /// Full-width section for `MediaLibrarySortControl` (library mode only).
     /// Self-sizing: 48pt title, 29pt count, 20pt padding above and below.
-    private func makeSortHeaderSectionLayout() -> NSCollectionLayoutSection {
+    /// Straight under the hero (Favorites) it steps down, clear of the slide's dots.
+    private func makeSortHeaderSectionLayout(belowHero: Bool) -> NSCollectionLayoutSection {
         let itemSize = NSCollectionLayoutSize(
             widthDimension: .fractionalWidth(1),
             heightDimension: .estimated(136)
@@ -2982,7 +3058,7 @@ final class PlexHomeViewController: UIViewController {
         // On the content margin from the PANEL edge, like the grid below it.
         section.contentInsetsReference = .none
         section.contentInsets = NSDirectionalEdgeInsets(
-            top: 0, leading: MediaRowMetrics.rowLeading, bottom: 24, trailing: MediaRowMetrics.rowTrailing)
+            top: belowHero ? 60 : 0, leading: MediaRowMetrics.rowLeading, bottom: 24, trailing: MediaRowMetrics.rowTrailing)
         return section
     }
 
@@ -3000,7 +3076,8 @@ final class PlexHomeViewController: UIViewController {
         let columns = isPlaylists ? MediaRowMetrics.playlistFullCount : MediaRowMetrics.posterFullCount
         // Posters sit on Apple's row pitch; the other tiles keep their padded rows with a gap.
         let isPosterGrid = !isPlaylists && !data.isMusic
-        let groupHeight = isPosterGrid ? MediaRowMetrics.posterGridPitch
+        let groupHeight = isPosterGrid
+            ? MediaRowMetrics.posterGridPitch + MediaRowMetrics.posterCaptionSpace
             : tile.frame.height + MediaRowMetrics.focusGrowthPadding
 
         let itemSize = NSCollectionLayoutSize(
@@ -3087,18 +3164,17 @@ final class PlexHomeViewController: UIViewController {
         // is measured from the panel edge). Insets stay zero — the overlay
         // cell already owns its own vertical composition.
         section.contentInsetsReference = .none
-        // Small bottom gap so the first row (Continue Watching) sits a bit
-        // lower, separated from the hero.
+        // The first row starts under the hero's bottom edge, where Apple's does.
         section.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 0, bottom: Self.heroShelfGap, trailing: 0)
         return section
     }
 
-    /// The hero section: the screen less 200 pt, then a 40 pt gap to the first shelf.
+    /// The hero section: the screen less 200 pt. The first shelf starts 4 pt inside its bottom edge
+    /// (negative gap), which puts the first row title at Apple's y 887.5 on a 1080 pt screen.
     private static var heroHeight: CGFloat { max(400, UIScreen.main.bounds.height - 200) }
-    private static let heroShelfGap: CGFloat = 40
-    /// The line the backdrop's bottom catches up with: 40 pt above the hero's
-    /// bottom, leaving Apple's ~100 pt between the art and the first row title.
-    private static var heroBackdropFloor: CGFloat { heroHeight - 40 }
+    private static let heroShelfGap: CGFloat = -4
+    /// The line the backdrop's bottom catches up with, 80 pt above the first shelf's top.
+    private static var heroBackdropFloor: CGFloat { heroHeight + heroShelfGap - 80 }
 
     /// Nothing covers Home, so a hero page change would be seen. Checks the
     /// window's root: the carousel and player present from the shell, not here.
@@ -3116,6 +3192,7 @@ final class PlexHomeViewController: UIViewController {
             : section.isEpisodeRow ? EpisodeCollectionCell.searchTile
             : (section.isMusic ? MediaRowMetrics.music : MediaRowMetrics.poster))
         let rowHeight = tile.frame.height + MediaRowMetrics.focusGrowthPadding  // room for focus growth
+            + (override == nil ? Self.shelfCaptionHeight(section) : 0)
 
         let itemSize = NSCollectionLayoutSize(widthDimension: .fractionalWidth(1),
                                               heightDimension: .absolute(rowHeight))
@@ -3129,9 +3206,11 @@ final class PlexHomeViewController: UIViewController {
         layoutSection.contentInsetsReference = .none
         // Titled rows: header baseline to artwork and artwork to next artwork follow Apple's
         // measured spacing (`shelfInsets`). The row's flow layout centres the tiles in their padding.
-        let insets = section.title != nil
+        var insets = section.title != nil
             ? MediaRowMetrics.shelfInsets(for: tile)
             : (top: MediaRowMetrics.rowTopInset, bottom: MediaRowMetrics.rowBottomInset)
+        // An episode card's frame holds its 20 pt focus reserve above the artwork, which its tile does not count.
+        if section.isEpisodeRow, section.title != nil { insets.top -= MediaRowMetrics.focusGrowth / 2 }
         layoutSection.contentInsets = NSDirectionalEdgeInsets(
             top: insets.top,
             leading: 0,
@@ -3197,6 +3276,7 @@ final class PlexHomeViewController: UIViewController {
             loadedCount = section.items.count
         case .watchlist, .watchlistGrid: loadedCount = section.watchlistItems.count
         case .searchPeople: loadedCount = section.people.count
+        case .liveChannels: loadedCount = section.liveCards.count
         }
         header.configure(
             title: section.title ?? "",
@@ -3277,9 +3357,6 @@ final class PlexHomeViewController: UIViewController {
                                                 labelsServers: ServerDataStore.shared.labelsServers)
                     } : nil
                 ))
-                cell.overlay.onFocusEntered = { [weak self] in
-                    self?.scrollHeroIntoView()
-                }
                 cell.overlay.autoAdvanceGate = { [weak self] in self?.heroCanAutoAdvance ?? false }
                 if heroCurrentIndex < section.heroMediaItems.count {
                     applyMediaItemHeroState(for: section.heroMediaItems[heroCurrentIndex], on: cell)
@@ -3300,15 +3377,12 @@ final class PlexHomeViewController: UIViewController {
                     self.updateBackdrop(for: item, paging: direction)
                 },
                 onInfo: { [weak self] item in self?.presentDetailPage(for: item) },
-                onPlay: { [weak self] item in self?.playItemDirectly(item) },
-                onFocusEntered: { [weak self] in
-                    self?.scrollHeroIntoView()
-                }
+                onPlay: { [weak self] item in self?.playItemDirectly(item) }
             ))
             cell.overlay.autoAdvanceGate = { [weak self] in self?.heroCanAutoAdvance ?? false }
             return cell
 
-        case .continueWatching, .recentlyAdded, .recommendations, .watchlist, .discoverList, .searchGrid, .searchPeople:
+        case .continueWatching, .recentlyAdded, .recommendations, .watchlist, .discoverList, .searchGrid, .searchPeople, .liveChannels:
             let cell = collectionView.dequeueReusableCell(withReuseIdentifier: ShelfRowCell.reuseID, for: indexPath) as! ShelfRowCell
             Perf.interval(.cellPrepare, key: perfKey) {
                 configureShelfRow(cell, sectionID: section.id)
@@ -3326,12 +3400,16 @@ final class PlexHomeViewController: UIViewController {
             let cell = collectionView.dequeueReusableCell(withReuseIdentifier: PosterCell.reuseID, for: indexPath) as! PosterCell
             if indexPath.item < section.items.count {
                 let item = section.items[indexPath.item]
+                // Same gate as the grid's row height in makeGridSectionLayout (poster grids only).
+                let captioned = MediaRowMetrics.showsPosterTitles && !section.isMusic
                 if item.isGridPlaceholder {
                     cell.configurePlaceholder()
+                    cell.setCaption(captioned ? "" : nil)
                 } else {
                     Perf.interval(.cellPrepare, key: perfKey) {
                         cell.configure(item: item)
                     }
+                    cell.setCaption(captioned ? PosterCaption.text(for: item) : nil)
                 }
             }
             return cell
@@ -3342,6 +3420,7 @@ final class PlexHomeViewController: UIViewController {
                 Perf.interval(.cellPrepare, key: perfKey) {
                     cell.configure(item: item)
                 }
+                cell.setCaption(MediaRowMetrics.showsPosterTitles ? item.title : nil)
             }
             return cell
 
@@ -3369,14 +3448,17 @@ final class PlexHomeViewController: UIViewController {
                 guard let self else { return }
                 if let onSelectViewMode { onSelectViewMode(mode) } else { setGridShowsCollections(mode == .collections) }
             }
+            let count = favoritesPage ? favoritesVideos.count + favoritesAlbums.count : totalGridCount
             cell.configure(
                 title: section.title ?? "",
-                count: totalGridCount,
+                count: count,
                 sortName: gridSort.displayName,
                 sortMenu: sortMenu(),
                 view: gridShowsCollections ? .collections : .titles,
                 viewMenu: viewMenu,
                 filterSummary: offersFilters ? LibraryFilterMenu.summary(libraryFilter) : nil,
+                // Fewer tiles than a row holds never reach the buttons from beneath.
+                reachableFromEveryColumn: count < MediaRowMetrics.posterFullCount,
                 onShuffle: shuffleLibrary.map { library in { [weak self] in
                     guard let self else { return }
                     ShufflePlayback.shuffle(library, from: self)
@@ -3414,7 +3496,7 @@ final class PlexHomeViewController: UIViewController {
 
         case .yearInReview:
             let cell = collectionView.dequeueReusableCell(withReuseIdentifier: YearInReviewCardCell.reuseID, for: indexPath) as! YearInReviewCardCell
-            cell.configure(year: yearInReview?.year ?? 0)
+            cell.configure(year: yearInReview?.review.year ?? 0)
             return cell
         }
     }
@@ -3546,6 +3628,18 @@ final class PlexHomeViewController: UIViewController {
                     self?.otherServersHomeRowsChanged()
                 }
                 .store(in: &dataStoreObservers)
+
+            // Favorite Channels: the lineup, the guide and the favorites, and each minute for what is on.
+            let live = LiveTVDataStore.shared
+            live.$channels.map { _ in () }
+                .merge(with: live.$epg.map { _ in () },
+                       live.$favoriteIds.map { _ in () },
+                       live.$unfavoritedIds.map { _ in () },
+                       Timer.publish(every: 60, on: .main, in: .common).autoconnect().map { _ in () })
+                .filter { FavoriteChannelsRow.isShown }
+                .debounce(for: .milliseconds(300), scheduler: DispatchQueue.main)
+                .sink { [weak self] in self?.otherServersHomeRowsChanged() }
+                .store(in: &dataStoreObservers)
         }
     }
 
@@ -3582,7 +3676,7 @@ final class PlexHomeViewController: UIViewController {
     }
 
     /// The hero's slides when it shows lists (`HeroSources`), from Home's rows as
-    /// just built, hidden ones included, mixed by `HomeHero.mix`. Empty when only trending is on.
+    /// just built, mixed by `HomeHero.mix`. Recently Added reads only the shown rows (#597). Empty when only trending is on.
     private func heroItemsForList(from sections: [HomeSectionData], rail: [(row: CachedHomeHub, kind: MediaProviderKind)]) -> [MediaItem] {
         guard !HeroSources.isTrendingOnly else { return [] }
         let hasBackdrop = { (item: MediaItem) in (item.grandparentArtwork?.backdrop ?? item.artwork.backdrop) != nil }
@@ -3604,8 +3698,9 @@ final class PlexHomeViewController: UIViewController {
                                                        watched: \.userState.lastViewedAt).map(\.item)
                     : rows.first ?? [])
             case .recentlyAdded:
-                let rows = rail.filter { !$0.row.isContinueWatching && Self.isRecentlyAddedRow($0.row) }
-                lists.append(Array(Self.roundRobin(rows.map(\.row.items)).filter(Self.isHeroCandidate).prefix(10)))
+                let rows = HomeHero.shownOrAll(rail.map(\.row).filter { !$0.isContinueWatching && Self.isRecentlyAddedRow($0) },
+                                               isHidden: { HomeRowSettings.isHidden($0.hubIdentifier) })
+                lists.append(Array(Self.roundRobin(rows.map(\.items)).filter(Self.isHeroCandidate).prefix(10)))
             case .watchlist:
                 refreshWatchlistHeroIfNeeded()
                 lists.append(watchlistHeroItems)
@@ -3761,6 +3856,10 @@ final class PlexHomeViewController: UIViewController {
             .debounce(for: .milliseconds(100), scheduler: DispatchQueue.main)
             .sink { [weak self] _ in
                 guard let self else { return }
+                if MediaRowMetrics.showsPosterTitles != self.lastShowsPosterTitles {
+                    self.lastShowsPosterTitles = MediaRowMetrics.showsPosterTitles
+                    self.reloadForPosterTitles()
+                }
                 self.backdropView.isHidden = !self.showHomeHero
                 if !self.showHomeHero {
                     self.setHeroBackdrop(url: nil)
@@ -3793,6 +3892,8 @@ final class PlexHomeViewController: UIViewController {
                 // Rows gates at snapshot time, so flipping either only shows up
                 // on a re-apply. Cheap: the diffable snapshot is a no-op when
                 // the row set is unchanged.
+                // The Hero switch flipped while Favorites is up: its slides come or go.
+                if self.favoritesPage, let shown = self.favoritesHeroShown, shown != self.showHomeHero { self.reapplyFavorites(refreshHero: true) }
                 if case .library = self.mode {
                     let settings = self.librarySnapshotSettings
                     if settings != self.lastLibrarySnapshotSettings {
@@ -3889,7 +3990,7 @@ final class PlexHomeViewController: UIViewController {
                                   itemID: isPlaceholder ? Self.heroLoadingItemToken : "hero-overlay")]
             case .sortHeader:
                 ids = [Self.sortHeaderItemID]
-            case .continueWatching, .recentlyAdded, .recommendations, .watchlist, .discoverList, .searchGrid, .searchPeople:
+            case .continueWatching, .recentlyAdded, .recommendations, .watchlist, .discoverList, .searchGrid, .searchPeople, .liveChannels:
                 // Shelf rows are ONE diffable item — the ShelfRowCell hosts
                 // the tiles in its own horizontal collection view (and shows
                 // the pagination skeleton itself). Content changes don't
@@ -3899,8 +4000,11 @@ final class PlexHomeViewController: UIViewController {
             case .grid:
                 // Positional identity: slot N is "grid-N" whether it holds an
                 // item or a placeholder, so a page landing under the focused
-                // cell reconfigures it in place instead of deleting it.
-                ids = section.items.indices.map(Self.gridSlotID)
+                // cell reconfigures it in place instead of deleting it. Favorites
+                // have no slots: a tile is its title, so an arrival inserts.
+                ids = favoritesPage
+                    ? section.items.map { HomeItemID(sectionID: section.id, itemID: "\($0.ref.providerID)|\($0.ref.itemID)") }
+                    : section.items.indices.map(Self.gridSlotID)
             case .watchlistGrid:
                 // Entry ids are stable and unique per watchlist entry, so a
                 // removal deletes exactly its own tile.
@@ -3953,10 +4057,17 @@ final class PlexHomeViewController: UIViewController {
 
     private func isShelfKind(_ kind: HomeSectionKind) -> Bool {
         switch kind {
-        case .continueWatching, .recentlyAdded, .recommendations, .watchlist, .discoverList, .searchGrid, .searchPeople: return true
+        case .continueWatching, .recentlyAdded, .recommendations, .watchlist, .discoverList, .searchGrid, .searchPeople, .liveChannels: return true
         case .hero, .grid, .watchlistGrid, .recommendationsLoading, .recommendationsError,
              .sortHeader, .searchPrompt, .searchState, .yearInReview: return false
         }
+    }
+
+    private func shelfHeaderText(sectionID: HomeSectionID) -> UIView? {
+        guard let index = sectionsSnapshot.firstIndex(where: { $0.id == sectionID }) else { return nil }
+        let header = collectionView.supplementaryView(forElementKind: UICollectionView.elementKindSectionHeader,
+                                                      at: IndexPath(item: 0, section: index))
+        return (header as? HubHeaderView)?.textView
     }
 
     private func shelfSection(id: HomeSectionID) -> HomeSectionData? {
@@ -3967,19 +4078,24 @@ final class PlexHomeViewController: UIViewController {
         switch section.kind {
         case .watchlist: section.watchlistItems.count
         case .searchPeople: section.people.count
+        case .liveChannels: section.liveCards.count
         default: section.items.count
         }
     }
 
-    /// Content identity for a shelf row — reload only when this changes.
-    private func shelfContentToken(_ section: HomeSectionData) -> Int {
+    /// Content identity for a shelf row — reload only when this changes. `count` hashes only
+    /// the first tiles, so the row can tell an appended page from a real change.
+    private func shelfContentToken(_ section: HomeSectionData, count: Int = .max) -> Int {
         var hasher = Hasher()
         if section.kind == .watchlist {
-            for item in section.watchlistItems { hasher.combine(item.id) }
+            for item in section.watchlistItems.prefix(count) { hasher.combine(item.id) }
         } else if section.kind == .searchPeople {
-            for person in section.people { hasher.combine(person.providerID); hasher.combine(person.id) }
+            for person in section.people.prefix(count) { hasher.combine(person.providerID); hasher.combine(person.id) }
+        } else if section.kind == .liveChannels {
+            // Identity only, as What's On: new programmes are pushed into the cards on screen.
+            for card in section.liveCards.prefix(count) { hasher.combine(card.id) }
         } else {
-            for item in section.items {
+            for item in section.items.prefix(count) {
                 hasher.combine(item.ref.itemID)
                 // Include playback progress so the shelf row re-vends its tiles
                 // when a viewOffset changes (e.g. after watching something) even
@@ -4014,15 +4130,50 @@ final class PlexHomeViewController: UIViewController {
         cell.onOffsetChanged = { [weak self] offset in
             self?.shelfOffsets[sectionID] = offset
         }
+        cell.liftingHeader = { [weak self] in self?.shelfHeaderText(sectionID: sectionID) }
         cell.configure(
             kind: section.kind == .continueWatching ? .continueWatching
+                : section.kind == .liveChannels ? .homeLive
                 : section.kind == .searchPeople ? .person
                 : section.isEpisodeRow ? .episode : (section.isMusic ? .music : .poster),
             realCount: shelfRealCount(section),
             hasSkeleton: paginationStates[section.id]?.isLoadingMore == true,
             contentToken: shelfContentToken(section),
-            initialOffset: shelfOffsets[sectionID] ?? 0
+            initialOffset: shelfOffsets[sectionID] ?? 0,
+            captionHeight: Self.shelfCaptionHeight(section),
+            contentTokenPrefix: { [weak self] count in self?.shelfContentToken(section, count: count) ?? 0 }
         )
+        if section.kind == .liveChannels, let inner = cell.rowCollectionView {
+            for case let card as LiveCardCell in inner.visibleCells {
+                guard let path = inner.indexPath(for: card), path.item < section.liveCards.count else { continue }
+                card.configure(section.liveCards[path.item])
+            }
+        }
+    }
+
+    private var lastShowsPosterTitles = MediaRowMetrics.showsPosterTitles
+
+    /// Row heights and tile captions both read the setting, so re-run the layout and every cell.
+    private func reloadForPosterTitles() {
+        guard let dataSource else { return }
+        collectionView.collectionViewLayout.invalidateLayout()
+        var snapshot = dataSource.snapshot()
+        snapshot.reconfigureItems(snapshot.itemIdentifiers)
+        dataSource.apply(snapshot, animatingDifferences: false)
+    }
+
+    /// Rows of posters and Continue Watching carry a title line under each tile; music, people
+    /// and the episode cards in search (titled already) do not.
+    private static func shelfCaptionHeight(_ section: HomeSectionData) -> CGFloat {
+        guard !section.isMusic else { return 0 }
+        switch section.kind {
+        case .continueWatching, .recentlyAdded, .recommendations, .discoverList, .watchlist:
+            return MediaRowMetrics.posterCaptionSpace
+        case .searchGrid:
+            return section.isEpisodeRow ? 0 : MediaRowMetrics.posterCaptionSpace
+        default:
+            return 0
+        }
     }
 
     /// Binds a row's tile provider to a captured section value, so the row's count and its tiles come
@@ -4080,11 +4231,17 @@ final class PlexHomeViewController: UIViewController {
         guard indexPath.item < shelfRealCount(section) else { return nil }
 
         switch section.kind {
+        case .liveChannels:
+            let cell = innerCV.dequeueReusableCell(withReuseIdentifier: LiveCardCell.reuseID, for: indexPath) as! LiveCardCell
+            cell.configure(section.liveCards[indexPath.item])
+            return cell
         case .continueWatching:
             let cell = innerCV.dequeueReusableCell(withReuseIdentifier: ContinueWatchingCell.reuseID, for: indexPath) as! ContinueWatchingCell
             Perf.interval(.cellPrepare, key: perfKey) {
                 cell.configure(item: section.items[indexPath.item])
             }
+            // Always set: a reconfigured cell skips `prepareForReuse`.
+            cell.setCaption(for: Self.shelfCaptionHeight(section) > 0 ? section.items[indexPath.item] : nil)
             // The next few cards build now, so one reaching the edge arrives finished.
             let ahead = (indexPath.item + 1)..<min(indexPath.item + 5, section.items.count)
             ContinueWatchingCell.prewarm(section.items[ahead], scale: innerCV.traitCollection.displayScale)
@@ -4103,6 +4260,7 @@ final class PlexHomeViewController: UIViewController {
                     cell.setSourceBadge(Self.sourceBadge(for: item.ref,
                                                          labelsServers: ServerDataStore.shared.labelsServers))
                 }
+                cell.setCaption(Self.shelfCaptionHeight(section) > 0 ? PosterCaption.text(for: item) : nil)
             }
             return cell
         case .watchlist:
@@ -4110,6 +4268,7 @@ final class PlexHomeViewController: UIViewController {
             Perf.interval(.cellPrepare, key: perfKey) {
                 cell.configure(item: section.watchlistItems[indexPath.item])
             }
+            cell.setCaption(Self.shelfCaptionHeight(section) > 0 ? section.watchlistItems[indexPath.item].title : nil)
             return cell
         case .searchPeople:
             let cell = innerCV.dequeueReusableCell(withReuseIdentifier: CastCollectionCell.reuseID, for: indexPath) as! CastCollectionCell
@@ -4133,6 +4292,13 @@ final class PlexHomeViewController: UIViewController {
         let section = sectionsSnapshot[sectionIndex]
         guard itemIndex < shelfRealCount(section) else { return }
         switch section.kind {
+        case .liveChannels:
+            let card = section.liveCards[itemIndex]
+            if card.kind == .channel, let channel = card.channel {
+                playLiveChannel(channel)
+            } else {
+                presentLiveCardMenu(card, sourceFrame: tileFrameInWindow(at: IndexPath(item: itemIndex, section: sectionIndex)))
+            }
         case .continueWatching:
             // Instant Resume on: a CW tile resumes straight away. Off: it
             // behaves like every other shelf row and opens the preview carousel.
@@ -4153,7 +4319,7 @@ final class PlexHomeViewController: UIViewController {
                 : original.ref.itemID
             let indexPath = IndexPath(item: itemIndex, section: sectionIndex)
             Task { @MainActor in
-                let upgraded = await upgradeDiscoverItems(section.items)
+                let upgraded = upgradeDiscoverItems(section.items)
                 presentPreviewOverlay(
                     items: upgraded,
                     selectedIndex: itemIndex,
@@ -4184,7 +4350,7 @@ final class PlexHomeViewController: UIViewController {
             break
         case .hero, .watchlist, .watchlistGrid, .recommendations, .grid, .discoverList,
              .recommendationsLoading, .recommendationsError, .sortHeader,
-             .searchPrompt, .searchState, .yearInReview, .searchGrid, .searchPeople:
+             .searchPrompt, .searchState, .yearInReview, .searchGrid, .searchPeople, .liveChannels:
             return  // No pagination for these (hubKey == nil)
         }
         guard itemIndex >= section.items.count - 5 else { return }
@@ -4193,12 +4359,43 @@ final class PlexHomeViewController: UIViewController {
         }
     }
 
+    // MARK: - Favorite Channels
+
+    /// What's On's channel menu: Watch, Multiview, Record and the favorite toggle.
+    private func presentLiveCardMenu(_ card: LiveCardItem, sourceFrame: CGRect?) {
+        guard let channel = card.channel else { return }
+        LiveProgramMenu.present(program: card.program, channel: channel, from: self, sourceFrame: sourceFrame,
+                                onWatch: { [weak self] in self?.playLiveChannel($0) },
+                                onMultiview: { [weak self] in self?.presentLiveMultiview(adopting: nil, adding: $0) })
+    }
+
+    private func playLiveChannel(_ channel: UnifiedChannel, adopting session: LiveTVSessionHandoff? = nil,
+                                 animated: Bool = true) {
+        let player = LiveTVAetherPlayerViewController(channel: channel, adopting: session)
+        player.modalPresentationStyle = .fullScreen
+        player.onOpenMultiview = { [weak self] in self?.presentLiveMultiview(adopting: $0, adding: nil, fromPlayer: true) }
+        present(player, animated: animated)
+    }
+
+    private func presentLiveMultiview(adopting session: LiveTVSessionHandoff?, adding channel: UnifiedChannel?,
+                                      fromPlayer: Bool = false) {
+        let multiview = LiveMultiviewViewController(adopting: session, adding: channel, sourceIdFilter: nil)
+        multiview.entersFromFullScreen = fromPlayer
+        multiview.onWatchFullScreen = { [weak self] in self?.playLiveChannel($0.channel, adopting: $0, animated: false) }
+        present(multiview, animated: !fromPlayer)
+    }
+
     /// Select long-press on a shelf tile → the tile action menu popup.
     /// Same per-section routing the context-menu delegate used before the
     /// system path died on tvOS 26 (see TileMenuPopupViewController).
     private func presentShelfTileMenu(sectionID: HomeSectionID, itemIndex: Int) {
         guard let section = shelfSection(id: sectionID) else { return }
         switch section.kind {
+        case .liveChannels:
+            guard itemIndex < section.liveCards.count,
+                  let sectionIndex = sectionsSnapshot.firstIndex(where: { $0.id == sectionID }) else { return }
+            presentLiveCardMenu(section.liveCards[itemIndex],
+                                sourceFrame: tileFrameInWindow(at: IndexPath(item: itemIndex, section: sectionIndex)))
         case .continueWatching, .recentlyAdded, .recommendations:
             guard itemIndex < section.items.count else { return }
             let item = section.items[itemIndex]
@@ -4250,9 +4447,6 @@ final class PlexHomeViewController: UIViewController {
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         for press in presses {
             switch press.type {
-            case .upArrow, .downArrow:
-                heldArrow = press.type
-                if isOnSystemIndexBar { startFastScroll() }
             case .leftArrow, .select:
                 if isOnSystemIndexBar { landFocusOnCenterTile() }
             default:
@@ -4264,25 +4458,44 @@ final class PlexHomeViewController: UIViewController {
             playFocusedTile()
             return
         }
-        super.pressesBegan(presses, with: event)
+        let rest = pressesForSuper(presses)
+        if !rest.isEmpty { super.pressesBegan(rest, with: event) }
     }
 
     override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-        releaseHeldArrow(presses)
         for press in presses where press.type == .playPause && isHandlingPlayPausePress {
             isHandlingPlayPausePress = false
             return
         }
-        super.pressesEnded(presses, with: event)
+        let rest = pressesForSuper(presses)
+        if !rest.isEmpty { super.pressesEnded(rest, with: event) }
     }
 
     override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-        releaseHeldArrow(presses)
         for press in presses where press.type == .playPause && isHandlingPlayPausePress {
             isHandlingPlayPausePress = false
             return
         }
-        super.pressesCancelled(presses, with: event)
+        let rest = pressesForSuper(presses)
+        if !rest.isEmpty { super.pressesCancelled(rest, with: event) }
+    }
+
+    override func pressesChanged(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        let rest = pressesForSuper(presses)
+        if !rest.isEmpty { super.pressesChanged(rest, with: event) }
+    }
+
+    /// On Home and library pages, arrows end here: nothing above them may rely on an arrow press.
+    /// Focus moves on them through the focus engine's own recognizer before any responder sees the
+    /// press, the sidebar opens through focus (the shell's edge catcher) and Menu goes through
+    /// MenuPressInterceptor, so forwarding them only walked about 25 responders (three SwiftUI
+    /// hosts) per press. Other modes forward everything (Search's container reads Up and Down).
+    private func pressesForSuper(_ presses: Set<UIPress>) -> Set<UIPress> {
+        switch mode {
+        case .home, .library: break
+        default: return presses
+        }
+        return presses.filter { ![.upArrow, .downArrow, .leftArrow, .rightArrow].contains($0.type) }
     }
 
     /// Resolve whatever currently holds focus to a playable MediaItem and play
@@ -4371,7 +4584,8 @@ final class PlexHomeViewController: UIViewController {
             }
             return playableItem(section.items[itemIndex])
         case .watchlist, .watchlistGrid, .hero, .grid, .recommendationsLoading,
-             .recommendationsError, .sortHeader, .searchPrompt, .searchState, .yearInReview, .searchPeople:
+             .recommendationsError, .sortHeader, .searchPrompt, .searchState, .yearInReview, .searchPeople,
+             .liveChannels:
             return nil
         }
     }
@@ -4525,16 +4739,9 @@ final class PlexHomeViewController: UIViewController {
         let item = tmdbItems[itemIndex]
         var actions: [TileMenuAction] = []
 
-        if discoverModel.inLibraryTMDBIds.contains(item.id) {
+        if let copy = discoverModel.copy(of: item) {
             actions.append(TileMenuAction(title: "Details", systemImage: "info.circle") { [weak self] in
-                guard let self else { return }
-                Task { @MainActor in
-                    guard let metadata = await self.discoverModel.libraryMatch(for: item),
-                          let serverURL = self.authManager.selectedServerURL,
-                          let token = self.authManager.selectedServerToken else { return }
-                    let providerID = MediaProviderRegistry.shared.plexProvider?.id ?? "plex:\(serverURL)"
-                    self.selectMediaItem(PlexMediaMapper.item(metadata, providerID: providerID, serverURL: serverURL, authToken: token))
-                }
+                self?.selectMediaItem(copy)
             })
         }
 
@@ -4545,22 +4752,7 @@ final class PlexHomeViewController: UIViewController {
             })
         } else {
             actions.append(TileMenuAction(title: "Add to Watchlist", systemImage: "bookmark") { [weak self] in
-                let watchType: PlexWatchlistItem.WatchlistType = item.mediaType == .movie ? .movie : .show
-                let yearInt: Int? = {
-                    guard let raw = item.releaseDate?.prefix(4), !raw.isEmpty else { return nil }
-                    return Int(raw)
-                }()
-                let posterURL: URL? = item.posterPath.flatMap {
-                    URL(string: "https://image.tmdb.org/t/p/w500\($0)")
-                }
-                let entry = PlexWatchlistItem(
-                    id: guid,
-                    title: item.title,
-                    year: yearInt,
-                    type: watchType,
-                    posterURL: posterURL,
-                    guids: [guid]
-                )
+                guard let entry = PlexWatchlistItem(tmdb: TMDBMediaMapper.item(item)) else { return }
                 Task { await self?.watchlistService.add(guid: guid, item: entry) }
             })
         }
@@ -4643,16 +4835,20 @@ final class PlexHomeViewController: UIViewController {
         if case .playlists = mode {
             return gridItems.isEmpty ? [] : [.grid(items: mapGridSlots(gridItems))]
         }
-        // Every server's favorites as Home's rows: Movies, then Shows, each by title.
-        // A Recently Added-kind row, so tap, tile menu and captions are Home's.
+        // Favorites as a library page: the hero of its own titles, the header (count, sort, filter)
+        // and the poster grid of movies and shows. The square albums keep a row of their own below it
+        // (`openMusicIfNeeded` opens their page), a Recently Added-kind row so tap, tile menu and
+        // captions are Home's.
         if case .favorites = mode {
-            let items = gridItems.compactMap { $0 }
-            func row(_ id: HomeSectionID, _ title: String, _ items: [MediaItem]) -> [HomeSectionData] {
-                items.isEmpty ? [] : [.hub(id: id, title: title, items: items, isContinueWatching: false,
-                                           hubKey: nil, hubIdentifier: nil)]
-            }
-            return row(.favoriteMovies, String(localized: "Movies"), items.filter { $0.kind == .movie })
-                + row(.favoriteShows, String(localized: "Shows"), items.filter { $0.kind != .movie })
+            let videos = favoritesVideos
+            let albums = favoritesAlbums
+            let header: [HomeSectionData] = gridItems.isEmpty ? [] : [.sortHeader(title: String(localized: "Favorites"))]
+            let heroSection: [HomeSectionData] = favoritesHero.isEmpty ? [] : [.discoverHero(items: favoritesHero)]
+            let grid: [HomeSectionData] = videos.isEmpty ? [] : [.grid(items: videos)]
+            let row: [HomeSectionData] = albums.isEmpty ? [] : [
+                .hub(id: .favoriteAlbums, title: String(localized: "Albums"), items: albums,
+                     isContinueWatching: false, hubKey: nil, hubIdentifier: nil)]
+            return heroSection + header + grid + row
         }
         // Title, Play and Shuffle ride the header cell; `topSectionIndex` keeps Menu dismissing.
         if case .playlist(let playlist) = mode {
@@ -4718,6 +4914,10 @@ final class PlexHomeViewController: UIViewController {
                 mergedContinueWatching = nil
                 continue
             }
+            if hub.id == FavoriteChannelsRow.identifier {
+                sections.append(.liveChannels(cards: LiveTVDataStore.shared.homeFavoriteCards))
+                continue
+            }
             let id = HomeSectionID(raw: hub.id)
             let merged = mergedItems(forSection: id, initial: hub.items)
             var items = merged.items
@@ -4750,8 +4950,8 @@ final class PlexHomeViewController: UIViewController {
             sections.insert(.yearInReview(), at: anchor.map { $0 + 1 } ?? 0)
         }
 
-        // The hero reads every row, hidden ones included, so Settings > Home >
-        // Rows never changes it. A warm launch has only the cached visible rows.
+        // The hero reads every row, hidden ones included: Continue Watching and an
+        // all-hidden Recently Added still feed it. A warm launch has only the cached visible rows.
         let heroRail = Self.homeRail(
             plex: dataStore.allHomeItems.isEmpty ? dataStore.homeItems : dataStore.allHomeItems,
             otherServers: servers.homeRowsInSidebarOrder, libraryOrder: Self.sidebarLibraryOrder(),
@@ -4870,9 +5070,9 @@ final class PlexHomeViewController: UIViewController {
     /// ten, the way a Plex library's hub-backed hero falls back to its
     /// recent items.
     static func heroItems(from rows: CachedHomeRail) -> [MediaItem] {
-        Array(rows.filter { !$0.isContinueWatching }
+        Array(HomeHero.deduplicated(rows.filter { !$0.isContinueWatching }
             .flatMap(\.items)
-            .filter(isHeroCandidate)
+            .filter(isHeroCandidate))
             .prefix(10))
     }
 
@@ -4885,8 +5085,9 @@ final class PlexHomeViewController: UIViewController {
     /// The other servers' Home hero: their trending titles, one library at a
     /// time, when enough have a backdrop; their newest additions otherwise.
     static func heroItems(trending: [[MediaItem]], rows: CachedHomeRail) -> [MediaItem] {
-        let picks = Array(roundRobin(trending)
-            .filter { ($0.grandparentArtwork?.backdrop ?? $0.artwork.backdrop) != nil }
+        // One slide per title across libraries, before the cap so a twin library does not halve the slides (#649).
+        let picks = Array(HomeHero.deduplicated(roundRobin(trending)
+            .filter { ($0.grandparentArtwork?.backdrop ?? $0.artwork.backdrop) != nil })
             .prefix(10))
         return picks.count >= heroTMDBMinMatches ? picks : heroItems(from: rows)
     }
@@ -4906,7 +5107,7 @@ final class PlexHomeViewController: UIViewController {
     /// Both servers' hero slides, alternating, so neither server's picks
     /// sink under the other's.
     static func mixedHeroItems(plex: [MediaItem], otherServers: [MediaItem], cap: Int) -> [MediaItem] {
-        Array(interleave(plex, otherServers).prefix(cap))
+        Array(HomeHero.deduplicated(interleave(plex, otherServers)).prefix(cap))
     }
 
     private var homeHeroSource: HomeHeroSource {
@@ -5728,7 +5929,7 @@ final class PlexHomeViewController: UIViewController {
             return  // the embedded buttons open their own menus
         case .searchPrompt, .searchState:
             return  // recents pills / Try Again are FocusableActionButtons
-        case .continueWatching, .recentlyAdded, .recommendations, .watchlist, .discoverList, .searchGrid, .searchPeople:
+        case .continueWatching, .recentlyAdded, .recommendations, .watchlist, .discoverList, .searchGrid, .searchPeople, .liveChannels:
             return  // shelf rows route taps through their own delegate (handleShelfTap)
         case .grid:
             guard let item = section.items[safe: indexPath.item], !item.isGridPlaceholder else { return }
@@ -5841,7 +6042,7 @@ final class PlexHomeViewController: UIViewController {
         let focused = UIFocusSystem.focusSystem(for: view)?.focusedItem
         let tileFrame = focusedTileFrame()
         return withMusicItem(for: item) { [weak self] music in
-            await MusicMenus.loadPlaylists()
+            await MusicActions.loadPlaylists()
             // The fetches took a moment: no menu for a tile focus has already left.
             guard let self, UIFocusSystem.focusSystem(for: view)?.focusedItem === focused else { return }
             let navigate: (MusicNavigationRequest) -> Void = { [weak self] in MusicPresenter.show($0, from: self) }
@@ -6417,8 +6618,7 @@ final class PlexHomeViewController: UIViewController {
                 // that follows scrolls it again (row 1 rests under the hero).
                 let rowPath = IndexPath(item: 0, section: indexPath.section)
                 if let restY = restingOffsetY(forSection: indexPath.section) {
-                    offsetLink?.invalidate()
-                    offsetLink = nil
+                    nativeScroll.cancel()
                     collectionView.contentOffset.y = restY
                 } else {
                     collectionView.scrollToItem(at: rowPath, at: .centeredVertically, animated: false)
@@ -6432,11 +6632,10 @@ final class PlexHomeViewController: UIViewController {
                     }
                 }
             } else {
-                // Grids rest where focus will hold the cell (`scrollGridCellIntoView`), so the exit
+                // Grids rest where focus will hold the cell (`gridRestingOffsetY`), so the exit
                 // flight lands on the tile focus ends on. Centring did not, near a short grid's edges.
                 if let restY = gridRestingOffsetY(for: indexPath, from: collectionView.contentOffset.y) {
-                    offsetLink?.invalidate()
-                    offsetLink = nil
+                    nativeScroll.cancel()
                     collectionView.contentOffset.y = restY
                 }
                 collectionView.layoutIfNeeded()
@@ -6531,7 +6730,7 @@ final class PlexHomeViewController: UIViewController {
         let section = sectionsSnapshot[sectionIndex]
         switch section.kind {
         case .hero, .recommendationsLoading, .recommendationsError, .sortHeader,
-             .searchPrompt, .searchState, .yearInReview, .searchPeople:
+             .searchPrompt, .searchState, .yearInReview, .searchPeople, .liveChannels:
             return nil
         case .continueWatching, .recentlyAdded, .recommendations, .grid, .discoverList,
              .searchGrid:
@@ -6547,14 +6746,6 @@ final class PlexHomeViewController: UIViewController {
     }
 
     // MARK: - Scroll-on-focus
-
-    /// Snap the collection view to the top so the hero overlay sits at the
-    /// top of the screen and the Continue Watching peek shows below.
-    private func scrollHeroIntoView() {
-        let targetY = -collectionView.adjustedContentInset.top
-        guard collectionView.contentOffset.y != targetY else { return }
-        animateContentOffset(toY: targetY)
-    }
 
     /// Scroll a row to where it rests while it holds focus.
     private func scrollSectionToRest(sectionIndex: Int) {
@@ -6586,18 +6777,7 @@ final class PlexHomeViewController: UIViewController {
             let chrome: CGFloat = if case .search = mode { collectionView.adjustedContentInset.top } else { 0 }
             target = attrs.frame.midY - (collectionView.bounds.height + chrome) / 2
         }
-        let maxOffset = max(0, collectionView.contentSize.height - collectionView.bounds.height)
-        return max(-collectionView.adjustedContentInset.top, min(target, maxOffset))
-    }
-
-    /// Keep a grid cell's row on screen (library mode), scrolling only as far
-    /// as the system's focus scroll would: the row stays 180 pt inside the
-    /// edges. Measured from the in-flight target so rapid moves add up.
-    private func scrollGridCellIntoView(at indexPath: IndexPath) {
-        let from = offsetLink != nil ? offsetTargetY : collectionView.contentOffset.y
-        guard let clamped = gridRestingOffsetY(for: indexPath, from: from),
-              abs(from - clamped) > 1 else { return }
-        animateContentOffset(toY: clamped)
+        return nativeScroll.clamped(CGPoint(x: 0, y: target)).y
     }
 
     /// The offset that keeps a grid cell's row on screen, starting from `from`.
@@ -6605,9 +6785,7 @@ final class PlexHomeViewController: UIViewController {
         guard let attrs = collectionView.layoutAttributesForItem(at: indexPath) else { return nil }
         let target = FocusScrollMotion.minimalOffset(revealing: attrs.frame, from: from,
                                                      height: collectionView.bounds.height)
-        let top = -collectionView.adjustedContentInset.top
-        let maxOffset = max(top, collectionView.contentSize.height - collectionView.bounds.height)
-        return max(top, min(target, maxOffset))
+        return nativeScroll.clamped(CGPoint(x: 0, y: target)).y
     }
 
     /// Section of the focused item, nil outside this page. Read from the focused view, because shelf
@@ -6627,11 +6805,9 @@ final class PlexHomeViewController: UIViewController {
         // be on screen at the moment the engine resolves preferred focus.
         if let attrs = collectionView.layoutAttributesForItem(at: IndexPath(item: 0, section: target)) {
             let insetTop = collectionView.adjustedContentInset.top
-            let maxOffset = max(-insetTop, collectionView.contentSize.height - collectionView.bounds.height)
-            let clamped = max(-insetTop, min(attrs.frame.minY - insetTop, maxOffset))
+            let clamped = nativeScroll.clamped(CGPoint(x: 0, y: attrs.frame.minY - insetTop)).y
             if abs(collectionView.contentOffset.y - clamped) > 1 {
-                offsetLink?.invalidate()
-                offsetLink = nil
+                nativeScroll.cancel()
                 collectionView.contentOffset.y = clamped
                 collectionView.layoutIfNeeded()
             }
@@ -6646,6 +6822,7 @@ final class PlexHomeViewController: UIViewController {
     /// Scrolls whatever is focused fully on screen. Driven from outside the focus delegate, since the
     /// outer `didUpdateFocusIn` does not reliably run for a tile inside a shelf row's nested collection.
     func revealFocusedRowIfNeeded() {
+        guard nativeScroll.targetOffset == nil else { return }
         guard let focused = UIFocusSystem.focusSystem(for: collectionView)?.focusedItem as? UIView,
               focused.isDescendant(of: collectionView)
         else { return }
@@ -6676,110 +6853,15 @@ final class PlexHomeViewController: UIViewController {
         } else if frameInContent.maxY > offset + collectionView.bounds.height {
             target = frameInContent.maxY - collectionView.bounds.height
         }
-        let top = -insetTop
-        let maxOffset = max(top, collectionView.contentSize.height - collectionView.bounds.height)
-        let clamped = max(top, min(target, maxOffset))
+        let clamped = nativeScroll.clamped(CGPoint(x: 0, y: target)).y
         guard abs(offset - clamped) > 1 else { return }
         animateContentOffset(toY: clamped)
     }
 
-    // MARK: - Per-frame vertical scroll driver
-
-    // `UIView.animate { setContentOffset }` only animates the PRESENTATION layer:
-    // the model contentOffset jumps to the target immediately, so the collection
-    // recycles cells based on the final offset and a row that lands off-screen has
-    // its cells removed at once — it "pops" before finishing its slide-out (worse
-    // here because the collection is clipsToBounds=false, so off-bounds cells are
-    // visible). A CADisplayLink advancing the real offset per frame recycles cells
-    // progressively, so rows scroll out smoothly.
-    private var offsetLink: CADisplayLink?
-    private var offsetTargetY: CGFloat = 0
-    private var offsetVelocity: CGFloat = 0
-    private var offsetLastTick: CFTimeInterval = 0
-
-    /// Follows `targetY` with the system's focus-scroll model. A scroll already
-    /// in flight is retargeted and keeps its speed, so rapid moves never restart.
     private func animateContentOffset(toY targetY: CGFloat) {
-        offsetTargetY = targetY
-        guard offsetLink == nil else { return }
-        offsetVelocity = 0
-        offsetLastTick = CACurrentMediaTime()
-        // Weak proxy target: CADisplayLink retains its target, and a discarded instance with a live link
-        // would leak with its observers still firing. The proxy invalidates once the VC dies.
-        let link = CADisplayLink(target: DisplayLinkProxy(self), selector: #selector(DisplayLinkProxy.tick(_:)))
-        link.add(to: .main, forMode: .common)
-        offsetLink = link
+        nativeScroll.scroll(to: CGPoint(x: 0, y: targetY), animated: true)
     }
 
-    /// Weak trampoline between CADisplayLink (strong target) and the VC.
-    private final class DisplayLinkProxy: NSObject {
-        private weak var owner: PlexHomeViewController?
-        init(_ owner: PlexHomeViewController) { self.owner = owner }
-        @objc func tick(_ link: CADisplayLink) {
-            guard let owner else { link.invalidate(); return }
-            owner.stepOffset(link)
-        }
-        @objc func fastTick(_ link: CADisplayLink) {
-            guard let owner else { link.invalidate(); return }
-            owner.stepFastScroll(link)
-        }
-    }
-
-    @objc fileprivate func stepOffset(_ link: CADisplayLink) {
-        let now = CACurrentMediaTime()
-        let step = FocusScrollMotion.follow(from: collectionView.contentOffset.y, to: offsetTargetY,
-                                            velocity: offsetVelocity, dt: now - offsetLastTick,
-                                            viewport: collectionView.bounds.height)
-        offsetLastTick = now
-        offsetVelocity = step.velocity
-        collectionView.contentOffset = CGPoint(x: 0, y: step.y)
-        if step.done {
-            link.invalidate()
-            offsetLink = nil
-        }
-    }
-
-    private func releaseHeldArrow(_ presses: Set<UIPress>) {
-        guard let heldArrow, presses.contains(where: { $0.type == heldArrow }) else { return }
-        self.heldArrow = nil
-        guard isOnSystemIndexBar else { return }
-        stopFastScroll()
-        landFocusOnCenterTile()
-    }
-
-    private func startFastScroll() {
-        guard fastScrollLink == nil, heldArrow != nil, entryMove?.isMoving != true else { return }
-        offsetLink?.invalidate()
-        offsetLink = nil
-        fastScrollStart = CACurrentMediaTime()
-        fastScrollLastTick = fastScrollStart
-        let link = CADisplayLink(target: DisplayLinkProxy(self), selector: #selector(DisplayLinkProxy.fastTick(_:)))
-        link.add(to: .main, forMode: .common)
-        fastScrollLink = link
-    }
-
-    private func stopFastScroll() {
-        fastScrollLink?.invalidate()
-        fastScrollLink = nil
-    }
-
-    /// Ramps from a brisk row-a-time pace to about a screen every tenth of a
-    /// second over ~2.5s of holding; clamps at either end of the content.
-    @objc fileprivate func stepFastScroll(_ link: CADisplayLink) {
-        guard let heldArrow else { stopFastScroll(); return }
-        let now = CACurrentMediaTime()
-        let dt = now - fastScrollLastTick
-        fastScrollLastTick = now
-        let velocity = min(9000.0, 1500.0 + 3000.0 * (now - fastScrollStart))
-        let direction: CGFloat = heldArrow == .upArrow ? -1 : 1
-        let insetTop = collectionView.adjustedContentInset.top
-        let maxOffset = max(-insetTop, collectionView.contentSize.height - collectionView.bounds.height)
-        let y = max(-insetTop, min(maxOffset, collectionView.contentOffset.y + direction * CGFloat(velocity * dt)))
-        collectionView.contentOffset = CGPoint(x: 0, y: y)
-        if y <= -insetTop || y >= maxOffset { stopFastScroll() }
-    }
-
-    /// Fast mode over: focus the grid tile nearest the screen centre.
     /// The visible grid tile nearest the viewport's centre.
     private func centerGridIndexPath() -> IndexPath? {
         guard let grid = gridSectionIndex else { return nil }
@@ -6795,7 +6877,7 @@ final class PlexHomeViewController: UIViewController {
     }
 
     private func landFocusOnCenterTile() {
-        stopFastScroll()
+        nativeScroll.cancel()
         // Move mode: the index bar hands focus back to the held tile, never the centre one.
         if let entryMove, entryMove.isMoving {
             isOnSystemIndexBar = false
@@ -6819,6 +6901,13 @@ final class PlexHomeViewController: UIViewController {
         // would swallow Menu and arrows / Select would drive the hidden page.
         if isDrillInPage, case .loading = pageZero {
             return [collectionFocusAnchor]
+        }
+        // Focus coming back to Favorites lands on the first row, not the header button it left from:
+        // landing on the button flashed every tile focused; landing on a tile never did.
+        if favoritesPage, case .sortHeader? = sectionsSnapshot.first?.kind, sectionsSnapshot.count > 1,
+           (UIFocusSystem.focusSystem(for: view)?.focusedItem as? UIView)?.isDescendant(of: collectionView) != true,
+           let row = collectionView.cellForItem(at: IndexPath(item: 0, section: 1)) {
+            return [row]
         }
         // Strip idle return / letter stepping: land on the jumped-to slot.
         if wantsPendingGridFocus {
@@ -6874,6 +6963,15 @@ final class PlexHomeViewController: UIViewController {
 // MARK: - Delegate
 
 extension PlexHomeViewController: UICollectionViewDelegate {
+    /// Moving up, a row takes focus before its header is on screen: lift the header as it appears.
+    func collectionView(_ collectionView: UICollectionView, willDisplaySupplementaryView view: UICollectionReusableView,
+                        forElementKind elementKind: String, at indexPath: IndexPath) {
+        guard elementKind == UICollectionView.elementKindSectionHeader,
+              let row = collectionView.cellForItem(at: IndexPath(item: 0, section: indexPath.section)) as? ShelfRowCell
+        else { return }
+        row.refreshHeaderLift(header: (view as? HubHeaderView)?.textView)
+    }
+
     func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
         // The Select that dropped a moved tile must not also open it.
         if let entryMove, entryMove.swallowsNextSelect { entryMove.swallowsNextSelect = false; return }
@@ -6923,7 +7021,8 @@ extension PlexHomeViewController: UICollectionViewDelegate {
         // Left moves resolve normally — no interception.
         let section = sectionsSnapshot[prevIndexPath.section]
         switch section.kind {
-        case .continueWatching, .recentlyAdded, .watchlist, .recommendations, .discoverList, .searchGrid, .searchPeople:
+        case .continueWatching, .recentlyAdded, .watchlist, .recommendations, .discoverList, .searchGrid, .searchPeople,
+             .liveChannels:
             break
         case .hero, .recommendationsLoading, .recommendationsError, .sortHeader, .grid,
              .watchlistGrid, .searchPrompt, .searchState, .yearInReview:
@@ -6966,7 +7065,7 @@ extension PlexHomeViewController: UICollectionViewDelegate {
         case .hero, .recommendationsLoading, .recommendationsError, .sortHeader,
              .searchPrompt, .searchState, .yearInReview, .searchGrid, .searchPeople, .watchlistGrid:
             return  // No pagination for these (the watchlist is fetched whole)
-        case .continueWatching, .recentlyAdded, .recommendations, .watchlist, .discoverList:
+        case .continueWatching, .recentlyAdded, .recommendations, .watchlist, .discoverList, .liveChannels:
             return  // Shelf rows paginate from their own willDisplay (shelfWillDisplay)
         case .grid:
             // Sparse grid: fetch the page this slot lives in, plus a
@@ -7692,7 +7791,31 @@ extension PlexHomeViewController: UICollectionViewDelegate {
         }
     }
 
+    func scrollViewWillEndDragging(_ scrollView: UIScrollView, withVelocity velocity: CGPoint,
+                                   targetContentOffset: UnsafeMutablePointer<CGPoint>) {
+        guard scrollView === collectionView else { return }
+        let focused = UIFocusSystem.focusSystem(for: collectionView)?.focusedItem as? UIView
+        targetContentOffset.pointee = nativeScroll.targetContentOffset(
+            proposed: targetContentOffset.pointee, preferred: focused.flatMap(focusScrollOffset))
+    }
+
+    func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+        guard scrollView === collectionView else { return }
+        nativeScroll.didEndDragging(willDecelerate: decelerate)
+    }
+
+    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
+        guard scrollView === collectionView else { return }
+        nativeScroll.didEndScrolling()
+    }
+
+    func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
+        guard scrollView === collectionView else { return }
+        nativeScroll.didEndScrolling()
+    }
+
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
+        guard scrollView === collectionView else { return }
         let offset = scrollView.contentOffset.y
         let shelfTop = Self.heroBackdropFloor
         backdropView.applyScrollOffset(offset, shelfTop: shelfTop)
@@ -7725,22 +7848,21 @@ extension PlexHomeViewController: UICollectionViewDelegate {
                 // find nothing to enter and fall through to the sidebar. Off
                 // while on the strip, back on once the grid has focus again.
                 collectionView.remembersLastFocusedIndexPath = false
+                nativeScroll.cancel()
                 scheduleStripIdleReturn()
                 return
             }
             // tvOS's fast-scroll index bar: the one focusable thing inside
-            // the collection that is not in a cell. Fast mode begins.
+            // the collection that is not in a cell.
             if let next = context.nextFocusedView, next.isDescendant(of: collectionView),
                !sequence(first: next, next: { $0.superview }).contains(where: { $0 is UICollectionViewCell }) {
                 isOnSystemIndexBar = true
-                offsetLink?.invalidate()
-                offsetLink = nil
+                nativeScroll.clearFocusRequest()
                 setAlphabetBarVisible(false)
-                if heldArrow != nil { startFastScroll() }
                 return
             }
             isOnSystemIndexBar = false
-            stopFastScroll()
+            nativeScroll.focusChanged(to: context.nextFocusedView, target: nil)
             stripIdleWork?.cancel()
             setAlphabetBarVisible(false)
             updateLeftEdgeGuide(for: nil)
@@ -7748,7 +7870,7 @@ extension PlexHomeViewController: UICollectionViewDelegate {
             // page's position again on return, even if it has not changed.
             focusBelowTop = nil
             // Focus may still be inside the page if the section lookup failed (a tile in a shelf row's
-            // nested collection). Nothing else scrolls for us, so reveal it from its own frame.
+            // nested collection). Supply a frame-based reveal if UIKit left it clipped.
             if let next = context.nextFocusedView, next.isDescendant(of: collectionView) {
                 revealFocusedView(next)
             }
@@ -7756,7 +7878,6 @@ extension PlexHomeViewController: UICollectionViewDelegate {
         }
         postFocusBelowTop(nextSectionIndex > topSectionIndex)
         isOnSystemIndexBar = false
-        stopFastScroll()
         // Kept AFTER focus leaves the page, so a press hand-off can still say
         // which row it came from. `focusedSectionForHandoff` is nil by then.
         lastFocusedSection = nextSectionIndex
@@ -7781,40 +7902,16 @@ extension PlexHomeViewController: UICollectionViewDelegate {
             }
         }
         setAlphabetBarVisible(kind == .grid)
-        switch kind {
-        case .hero:
-            scrollHeroIntoView()
-        case .grid:
-            // Focus is in the grid, so any letter jump has been consumed.
+        if kind == .grid {
             pendingGridFocusItem = nil
             stripIdleWork?.cancel()
             collectionView.remembersLastFocusedIndexPath = true
             if let slot = context.nextFocusedIndexPath?.item {
                 alphabetBar.entryIndex = alphabetIndex?.entryIndex(containing: slot)
             }
-            // Multi-row grid: centring the SECTION (its first item) would
-            // pin the viewport to the grid's top — centre the focused
-            // cell's own row instead. Grid cells are NOT orthogonal, so
-            // `nextFocusedIndexPath` resolves at the collection level.
-            if let indexPath = context.nextFocusedIndexPath {
-                scrollGridCellIntoView(at: indexPath)
-            }
-        case .watchlistGrid:
-            // Same multi-row reason as the library grid, none of its A–Z or
-            // letter-jump bookkeeping. Falling through to `default` centred the
-            // section's FIRST item, which pinned the page on row 1.
-            if let indexPath = context.nextFocusedIndexPath {
-                scrollGridCellIntoView(at: indexPath)
-            }
-        default:
-            // The first row under the hero collapses the hero to a FIXED,
-            // hero-derived band (not a centre of the row), so the hero's
-            // resting position is self-contained — identical on every page
-            // regardless of whether row 1 is Continue Watching (277pt) or a
-            // poster row (444pt). Centring couples the hero's height to the
-            // row's height (~84pt drift). Deeper rows centre as usual.
-            scrollSectionToRest(sectionIndex: nextSectionIndex)
         }
+        nativeScroll.focusChanged(to: context.nextFocusedView,
+                                  target: context.nextFocusedView.flatMap(focusScrollOffset))
         updateLeftEdgeGuide(for: context.nextFocusedIndexPath)
     }
 
@@ -7834,7 +7931,7 @@ extension PlexHomeViewController: UICollectionViewDelegate {
         let section = sectionsSnapshot[indexPath.section]
         switch section.kind {
         case .continueWatching, .recentlyAdded, .watchlist, .watchlistGrid, .recommendations,
-             .grid, .discoverList, .searchGrid, .searchPeople:
+             .grid, .discoverList, .searchGrid, .searchPeople, .liveChannels:
             // Orthogonal rows AND the grid get the walk-back redirect:
             // point at the previous cell when it's already on screen
             // (ported from MediaLibraryViewController.updateLeftEdgeGuide).
@@ -7871,15 +7968,33 @@ extension PlexHomeViewController: UICollectionViewDelegate {
     /// Walk a focused view's superview chain to its enclosing collection-view
     /// cell and read that cell's section.
     private func sectionIndex(forFocusedView view: UIView?) -> Int? {
-        var v: UIView? = view
-        while let current = v {
-            if let cell = current as? UICollectionViewCell,
-               let ip = self.collectionView.indexPath(for: cell) {
-                return ip.section
+        indexPath(forFocusedView: view)?.section
+    }
+
+    private func indexPath(forFocusedView view: UIView?) -> IndexPath? {
+        var current = view
+        while let view = current {
+            if let cell = view as? UICollectionViewCell, let path = collectionView.indexPath(for: cell) {
+                return path
             }
-            v = current.superview
+            current = view.superview
         }
         return nil
+    }
+
+    private func focusScrollOffset(for view: UIView) -> CGPoint? {
+        guard let path = indexPath(forFocusedView: view), sectionsSnapshot.indices.contains(path.section)
+        else { return nil }
+        let target: CGFloat?
+        switch sectionsSnapshot[path.section].kind {
+        case .hero:
+            target = -collectionView.adjustedContentInset.top
+        case .grid, .watchlistGrid:
+            target = gridRestingOffsetY(for: path, from: nativeScroll.targetOffset?.y ?? collectionView.contentOffset.y)
+        default:
+            target = restingOffsetY(forSection: path.section)
+        }
+        return target.map { CGPoint(x: 0, y: $0) }
     }
 }
 
@@ -7927,8 +8042,7 @@ extension PlexHomeViewController: MenuBackHandling, SidebarTabReselecting {
         return true
     }
 
-    /// Animates the page to its top on the shared focus-scroll curve, for the Search hand-off: it plays
-    /// alongside the keyboard expanding. Safe to animate because focus is leaving the collection.
+    /// Animates the page to its top alongside the Search keyboard expanding.
     func animateToContentTop() {
         let top = -collectionView.adjustedContentInset.top
         guard abs(collectionView.contentOffset.y - top) > 1 else { return }
@@ -7940,8 +8054,7 @@ extension PlexHomeViewController: MenuBackHandling, SidebarTabReselecting {
     /// mid-flight and lands on whatever row is passing.
     private func scrollToContentTop() {
         // Cancel any in-flight focus-scroll so it can't animate back over us.
-        offsetLink?.invalidate()
-        offsetLink = nil
+        nativeScroll.cancel()
         collectionView.contentOffset = CGPoint(x: 0, y: -collectionView.adjustedContentInset.top)
         collectionView.layoutIfNeeded()
     }
@@ -7982,8 +8095,6 @@ extension PlexHomeViewController: MenuBackHandling, SidebarTabReselecting {
 // MARK: - Year in Review
 
 extension PlexHomeViewController {
-    private var yearInReviewProfileID: Int { PlexUserProfileManager.shared.selectedUser?.id ?? 0 }
-
     /// The year the card shows today, if any. DEBUG builds take `-YearInReviewYear <year>`.
     private var yearInReviewYear: Int? {
         #if DEBUG
@@ -7994,46 +8105,47 @@ extension PlexHomeViewController {
     }
 
     fileprivate var showsYearInReview: Bool {
-        guard case .home = mode, let review = yearInReview, EasterEggs.enabled else { return false }
-        return !YearInReviewStore.isRemoved(year: review.year, profileID: yearInReviewProfileID)
+        guard case .home = mode, let session = yearInReview, EasterEggs.enabled else { return false }
+        return !YearInReviewStore.isRemoved(session)
     }
 
-    /// Loads the selected profile's year once per session; a profile switch changes the token and loads again.
+    /// Loads Home's year once per session (`YearInReviewStore.home`); a profile switch loads again.
     fileprivate func refreshYearInReview() {
         guard case .home = mode else { return }
-        guard let year = yearInReviewYear, EasterEggs.enabled,
-              let serverURL = authManager.selectedServerURL,
-              let token = authManager.selectedServerToken else {
-            return setYearInReview(nil)
-        }
-        if let cached = YearInReviewStore.cached(token: token, year: year) { return setYearInReview(cached) }
+        guard let year = yearInReviewYear, EasterEggs.enabled else { return setYearInReview(nil) }
+        let token = authManager.selectedServerToken
         Task { [weak self] in
-            let review = await YearInReviewStore.load(serverURL: serverURL, token: token, year: year)
+            let session = await YearInReviewStore.home(year: year)
             guard let self, self.authManager.selectedServerToken == token else { return }
-            self.setYearInReview(review)
+            self.setYearInReview(session)
         }
     }
 
-    private func setYearInReview(_ review: YearInReview?) {
-        guard review != yearInReview else { return }
-        yearInReview = review
+    private func setYearInReview(_ session: YearInReviewSession?) {
+        guard session?.id != yearInReview?.id || session?.review != yearInReview?.review else { return }
+        yearInReview = session
         setNeedsSnapshotApply()
+        if let art = session?.artwork {
+            // The pages' full-screen backdrops are slow the first time; load them before they open.
+            Task {
+                for url in art.backdrops { _ = await ImageCacheManager.shared.image(for: url, quality: .full) }
+                for url in art.posters { _ = await ImageCacheManager.shared.image(for: url, quality: .thumb) }
+            }
+        }
         #if DEBUG
         // `-YearInReviewOpen YES` opens the pages as soon as they load.
-        if review != nil, UserDefaults.standard.bool(forKey: "YearInReviewOpen") { presentYearInReview() }
+        if session != nil, UserDefaults.standard.bool(forKey: "YearInReviewOpen") { presentYearInReview() }
         #endif
     }
 
     fileprivate func presentYearInReview() {
-        guard let review = yearInReview, presentedViewController == nil,
-              let serverURL = authManager.selectedServerURL,
-              let token = authManager.selectedServerToken else { return }
-        present(YearInReviewViewController(review: review, serverURL: serverURL, token: token), animated: true)
+        guard let session = yearInReview, presentedViewController == nil else { return }
+        present(YearInReviewViewController(session: session), animated: true)
     }
 
     fileprivate func removeYearInReview() {
-        guard let review = yearInReview else { return }
-        YearInReviewStore.remove(year: review.year, profileID: yearInReviewProfileID)
+        guard let session = yearInReview else { return }
+        YearInReviewStore.remove(session)
         setNeedsSnapshotApply()
     }
 }

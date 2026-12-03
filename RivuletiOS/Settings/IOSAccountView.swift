@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Copyright (C) 2025-2026 Bain Gurley
 
+import StoreKit
 import SwiftUI
 
 /// The Account sheet behind every tab's avatar: profile, server, settings pages, About.
@@ -14,6 +15,8 @@ struct IOSAccountView: View {
     @State private var appIcon = AppIcon.current
     /// Bumped when the sheet shows again, so the server rows re-read their stored accounts.
     @State private var serverRevision = 0
+    @State private var yearInReview: YearInReviewSession?
+    @AppStorage(EasterEggs.key) private var easterEggs = true
 
     var body: some View {
         NavigationStack {
@@ -27,6 +30,10 @@ struct IOSAccountView: View {
                 // Server accounts are the owner's, not a restricted profile's.
                 if !profiles.isRestrictedProfile {
                     serversSection
+                }
+
+                if plex.isSignedIn {
+                    IOSWatchTogetherJoinSection()
                 }
 
                 Section("Settings") {
@@ -44,6 +51,11 @@ struct IOSAccountView: View {
                         IOSPlaybackSettingsView()
                     } label: {
                         Label("Playback", systemImage: "play.rectangle")
+                    }
+                    NavigationLink {
+                        IOSMusicSettingsView()
+                    } label: {
+                        Label("Music", systemImage: "music.note")
                     }
                     NavigationLink {
                         IOSPhotoSettingsView()
@@ -72,7 +84,8 @@ struct IOSAccountView: View {
                 }
 
                 // Sources and server choice are the owner's, not a restricted profile's.
-                if !profiles.isRestrictedProfile {
+                // A build signed without iCloud (a free Apple ID) cannot sync.
+                if !profiles.isRestrictedProfile && SyncCatalog.cloudAvailable {
                     Section {
                         Toggle("iCloud Sync", isOn: Binding(get: { sync.isEnabled }, set: { sync.setEnabled($0) }))
                     } footer: {
@@ -87,7 +100,12 @@ struct IOSAccountView: View {
                 Section("About") {
                     LabeledContent("Version", value: IOSChangelog.currentVersion)
                     NavigationLink("Changelog") { IOSChangelogView() }
+                    // Home's Year in Review, also after it was removed from Home.
+                    if easterEggs, let latest = YearInReviewStore.latest {
+                        Button("Year in Review") { yearInReview = latest }
+                    }
                     NavigationLink("Licenses") { IOSLicensesView() }
+                    NavigationLink("Leave a Tip") { IOSTipJarView() }
                 }
 
                 if plex.isSignedIn, !profiles.isRestrictedProfile {
@@ -118,6 +136,9 @@ struct IOSAccountView: View {
             }
         }
         .sheet(isPresented: $showingSignIn) { IOSPlexConnectionSheet().iosSessionObjects(plex) }
+        .fullScreenCover(item: $yearInReview) { session in
+            YearInReviewPages(session: session) { IOSPlexImage(url: $0) }
+        }
     }
 
     @ViewBuilder
@@ -253,6 +274,41 @@ private struct IOSServerPicker: View {
             }
             connectingID = nil
             revision += 1
+        }
+    }
+}
+
+/// Account > Leave a Tip: one-time tips that unlock nothing.
+private struct IOSTipJarView: View {
+    @State private var products: [Product]?
+    @State private var thanked = false
+
+    var body: some View {
+        List {
+            Section {
+                if let products, !products.isEmpty {
+                    ForEach(products, id: \.id) { product in
+                        Button {
+                            Task { thanked = await TipJar.purchase(product) }
+                        } label: {
+                            LabeledContent(product.displayName, value: product.displayPrice)
+                        }
+                    }
+                } else if products != nil {
+                    Text("The App Store couldn't be reached. Try again later.").foregroundStyle(.secondary)
+                } else {
+                    ProgressView()
+                }
+            } footer: {
+                Text("Rivulet is free and open source. A tip helps keep it going.")
+            }
+        }
+        .navigationTitle("Leave a Tip")
+        .task { products = await TipJar.products() }
+        .alert("Thank You", isPresented: $thanked) {
+            Button("OK") {}
+        } message: {
+            Text("Your tip helps keep Rivulet going.")
         }
     }
 }

@@ -37,11 +37,14 @@ struct TVSidebarView: View {
     @AppStorage("showDiscoverTab") private var showDiscoverTab = true
     @AppStorage("showWatchlistTab") private var showWatchlistTab = true
     @AppStorage("showFavoritesTab") private var showFavoritesTab = false
+    @AppStorage("showWatchTogetherTab") private var showWatchTogetherTab = true
     @State private var selectedTab: SidebarTab = .home
     @State private var showProfilePicker = false
     /// A profile was entered through the picker; any other close re-presents it.
     @State private var profileChosen = false
     @State private var showProfileSwitcher = false
+    /// A Jellyfin or Emby user was switched to from the panel: Home, not the reopened sidebar.
+    @State private var serverProfileSwitched = false
     /// The last profile entered, and the sidebar close a switch away from it asks for.
     @State private var lastProfileId: Int?
     @State private var sidebarCollapseRequest = 0
@@ -51,8 +54,8 @@ struct TVSidebarView: View {
     @State private var sidebarProfileRowRequest = 0
     @State private var hasCheckedProfilePicker = false
     @State private var isAwaitingProfileSelection = false
-    /// When the app last stopped being active (Home, another app, the screensaver).
-    @State private var inactiveSince: Date?
+    /// The app is not active (Home, another app, the screensaver).
+    @State private var isAway = false
     @AppStorage("lastSeenBuild") private var lastSeenBuild = ""
     /// The setup landing was finished. Unset, an install that already has a source counts as set up.
     @AppStorage("setupComplete") private var setupComplete = SetupLandingViewController.hasAnySource
@@ -118,11 +121,12 @@ struct TVSidebarView: View {
             showDiscover: showDiscoverTab && authManager.hasCredentials,
             showWatchlist: showWatchlistTab && authManager.hasCredentials,
             showFavorites: showFavoritesTab && hasFavoritesServer,
+            showWatchTogether: showWatchTogetherTab,
             order: librarySettings.libraryOrder,
             hiddenKeys: librarySettings.hiddenLibraryKeys,
             profileName: profileName,
             profileAvatar: profileManager.selectedUser?.thumb.flatMap { URL(string: $0) },
-            canSwitchProfile: profileManager.hasMultipleProfiles,
+            canSwitchProfile: profileManager.hasMultipleProfiles || ServerUserProfiles.canSwitch,
             hasMediaServer: isSignedInToAnyServer,
             playlistServers: PlaylistServer.current(visiblePlaylistProviders),
             nowPlaying: nowPlayingFeed.track)
@@ -150,10 +154,16 @@ struct TVSidebarView: View {
                 }
 
                 if newTab == .account {
-                    if profileManager.hasMultipleProfiles {
+                    if profileManager.hasMultipleProfiles || ServerUserProfiles.canSwitch {
                         showProfileSwitcher = true
                     }
                     return  // Never store .account — selectedTab stays unchanged
+                }
+                if newTab == .watchTogether {
+                    if let top = Self.topPresentedViewController() {
+                        WatchTogetherCoordinator.shared.presentJoin(from: top)
+                    }
+                    return
                 }
                 selectedTab = newTab
             }
@@ -175,6 +185,7 @@ struct TVSidebarView: View {
         .ignoresSafeArea()
         .onChange(of: selectedTab) { _, newTab in
             nestedNavState.isNested = false
+            AppHangContext.setScreen(newTab.diagnosticsLabel)
         }
         .onChange(of: authManager.hasCredentials) { old, new in
             // Clear watchlist state on logout.
@@ -197,6 +208,8 @@ struct TVSidebarView: View {
         .onChange(of: showProfileSwitcher) { _, shown in
             if shown {
                 switcherProfileId = profileManager.selectedUser?.id
+            } else if serverProfileSwitched {
+                serverProfileSwitched = false
             } else if switcherProfileId == profileManager.selectedUser?.id {
                 sidebarProfileRowRequest += 1
             }
@@ -269,11 +282,15 @@ struct TVSidebarView: View {
         }
         .task(id: authManager.hasCredentials) {
             StartupTimer.mark("TVSidebar .task entry")
-            guard authManager.hasCredentials else { return }
+            guard authManager.hasCredentials else {
+                // No Plex account, so no profile gate: a Jellyfin or Emby link may open now (#763).
+                deepLinkHandler.isShellReady = true
+                return
+            }
 
             // A saved profile with no stored token of its own: nothing may load
             // until plex.tv lets it in, so resolve it now instead of deferring.
-            let wantsPicker = profileManager.showProfilePickerOnLaunch && !hasCheckedProfilePicker
+            let wantsPicker = profileManager.shouldAskWhoIsWatching() && !hasCheckedProfilePicker
             if wantsPicker || authManager.isContentWithheld {
                 // Block content immediately; profile data must load before the picker shows
                 isAwaitingProfileSelection = true
@@ -359,7 +376,7 @@ struct TVSidebarView: View {
             applyDebugLaunchTab()
             // Defer What's New check if profile picker needs to be shown first
             if authManager.isContentWithheld
-                || (profileManager.showProfilePickerOnLaunch && authManager.selectedServerToken != nil) {
+                || (profileManager.shouldAskWhoIsWatching() && authManager.selectedServerToken != nil) {
                 return
             }
             checkAndShowWhatsNew()
@@ -393,18 +410,18 @@ struct TVSidebarView: View {
                 }
             }
         }
-        // Profile Picker on Launch also covers coming back to the app: tvOS
-        // resumes it far more often than it relaunches it. UIApplication's
-        // notifications, not scenePhase, because scenePhase does not report
-        // the trip while the player is up. A short absence (a stray Home
-        // press, a glance at Control Center) is let through.
+        // The Profile Picker also covers coming back to the app: tvOS resumes it
+        // far more often than it relaunches it. UIApplication's notifications, not
+        // scenePhase, because scenePhase does not report the trip while the player is up.
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
-            if inactiveSince == nil { inactiveSince = Date() }
+            guard !isAway else { return }
+            isAway = true
+            profileManager.noteLeftApp()
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
-            guard let since = inactiveSince else { return }
-            inactiveSince = nil
-            if Date().timeIntervalSince(since) >= Self.profilePickerReturnGrace {
+            guard isAway else { return }
+            isAway = false
+            if profileManager.shouldAskWhoIsWatching() {
                 presentProfilePickerOnReturn()
             }
         }
@@ -427,24 +444,32 @@ struct TVSidebarView: View {
         }
         // Compact profile switcher popup (from sidebar account tab)
         .fullScreenCover(isPresented: $showProfileSwitcher) {
-            ProfileSwitcherPopup(
-                isPresented: $showProfileSwitcher,
-                profileManager: profileManager
-            )
-            .presentationBackground(.clear)
+            // Plex Home profiles first; Jellyfin and Emby users when Plex has none to switch to.
+            if profileManager.hasMultipleProfiles {
+                ProfileSwitcherPopup(
+                    isPresented: $showProfileSwitcher,
+                    profileManager: profileManager
+                )
+                .presentationBackground(.clear)
+            } else {
+                ServerProfileSwitcherPopup(isPresented: $showProfileSwitcher) {
+                    // A switch to another user arrives at Home with the sidebar closed, as a Plex one does.
+                    serverProfileSwitched = true
+                    selectedTab = .home
+                    sidebarCollapseRequest += 1
+                }
+                .presentationBackground(.clear)
+            }
         }
     }
 
     // MARK: - Profile Picker on Return
 
-    /// How long the app may be away before coming back asks who is watching.
-    private static let profilePickerReturnGrace: TimeInterval = 30
-
     /// Asks who is watching again after the app comes back from the background,
     /// using the same hard gate as the launch picker: content stays hidden until
     /// a profile is entered, and backing out re-presents the picker.
     private func presentProfilePickerOnReturn() {
-        guard profileManager.showProfilePickerOnLaunch,
+        guard profileManager.profilePickerAfter != nil,
               authManager.hasCredentials,
               hasCheckedProfilePicker,
               !showProfilePicker,
@@ -646,7 +671,7 @@ struct TVSidebarView: View {
             if let lib = dataStore.libraries.first(where: { $0.key == key }) {
                 if lib.isVideoLibrary { return LibraryModeViewController(plex: lib) }
                 if lib.isPhotoLibrary {
-                    return PhotoLibraryViewController(title: lib.title) {
+                    return PhotoLibraryViewController {
                         guard let provider = MediaProviderRegistry.shared.plexProvider,
                               let photos = provider as? any PhotoProvider else { return nil }
                         return (photos, PlexMediaMapper.library(lib, providerID: provider.id))
@@ -663,7 +688,7 @@ struct TVSidebarView: View {
                     return LibraryModeViewController(provider: library)
                 }
                 if library.kind == .photos {
-                    return PhotoLibraryViewController(title: library.title, source: PhotoListing.source(for: library))
+                    return PhotoLibraryViewController(source: PhotoListing.source(for: library))
                 }
                 if library.kind == .music {
                     return MusicLibraryViewController(libraryKey: library.id, title: library.title,
@@ -690,7 +715,7 @@ struct TVSidebarView: View {
         // content's SwiftUI identity and rebuilds or orphans the UIKit home.
         Group {
             switch tab {
-            case .account:
+            case .account, .watchTogether:
                 Color.clear
             case .search:
                 // Unreachable: `contentViewController(for:)` mounts

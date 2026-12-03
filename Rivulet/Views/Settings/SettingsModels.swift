@@ -48,15 +48,17 @@ enum SettingsPage: Hashable, CaseIterable {
     case root
     case appearance, playback, music, liveTV, photos, servers, about
     case plex, plexServerDetail, jellyfin, emby, iptv, libraries, cache
+    case jellyfinAddUser, jellyfinRemoveUser, embyAddUser, embyRemoveUser
     case homeRows
     case liveTVSourceDetail, liveTVFavorites
     case addLiveTVSource, addXtream, addDispatcharr, addTvheadend, addThreadfin, addPlaylistURL
     case appIconPicker, homeHeroPicker, detailRatingPicker, autoplayCountdownPicker, skipIntervalPicker, skipBackIntervalPicker
-    case subtitleModePicker, autoplayLimitPicker
+    case heightSpeakersPicker, dolbyVisionPicker, subtitleModePicker, autoplayLimitPicker, profilePickerPicker
+    case skipModePicker, creditsPicker, cinemaTrailersPicker
     case homeQualityPicker, awayQualityPicker
     case audioLanguagePicker, subtitleLanguagePicker
     case contentFilter, contentFilterStrength, contentFilterWords
-    case heightSpeakersPicker, homeAssistant, formatTags, metadataKeys // Reference Player: PrivateSettingsContent.swift
+    case homeAssistant, formatTags, metadataKeys // Reference Player: PrivateSettingsContent.swift
 
     var title: String {
         switch self {
@@ -72,6 +74,8 @@ enum SettingsPage: Hashable, CaseIterable {
         case .plexServerDetail: return String(localized: "Server")
         case .jellyfin: return String(localized: "Jellyfin Server")
         case .emby: return String(localized: "Emby Server")
+        case .jellyfinAddUser, .embyAddUser: return String(localized: "Add User")
+        case .jellyfinRemoveUser, .embyRemoveUser: return String(localized: "Remove User")
         case .iptv: return String(localized: "Live TV Sources")
         case .liveTVSourceDetail: return String(localized: "Source Details")
         case .liveTVFavorites: return String(localized: "Favorites")
@@ -88,8 +92,14 @@ enum SettingsPage: Hashable, CaseIterable {
         case .homeHeroPicker: return String(localized: "Hero")
         case .detailRatingPicker: return String(localized: "Rating")
         case .autoplayCountdownPicker: return String(localized: "Autoplay Countdown")
+        case .profilePickerPicker: return String(localized: "Profile Picker")
+        case .skipModePicker: return SettingsContent.skipModeTarget.title
+        case .creditsPicker: return String(localized: "Credits")
+        case .cinemaTrailersPicker: return String(localized: "Trailers Before Movies")
         case .skipIntervalPicker: return String(localized: "Skip Forward Length")
         case .skipBackIntervalPicker: return String(localized: "Skip Back Length")
+        case .heightSpeakersPicker: return String(localized: "Height Speakers")
+        case .dolbyVisionPicker: return String(localized: "Dolby Vision")
         case .subtitleModePicker: return String(localized: "Subtitles")
         case .autoplayLimitPicker: return String(localized: "Autoplay Limit")
         case .homeQualityPicker: return String(localized: "Home Streaming")
@@ -99,7 +109,7 @@ enum SettingsPage: Hashable, CaseIterable {
         case .contentFilter: return String(localized: "Content Filtering")
         case .contentFilterStrength: return String(localized: "Profanity")
         case .contentFilterWords: return String(localized: "Custom Words")
-        case .heightSpeakersPicker, .homeAssistant, .formatTags, .metadataKeys: return PrivateSettings.title(for: self)
+        case .homeAssistant, .formatTags, .metadataKeys: return PrivateSettings.title(for: self)
         }
     }
 }

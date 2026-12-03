@@ -30,14 +30,36 @@ protocol PlayerBackend: AnyObject {
     func nextEpisode(after episode: PlexMetadata, in request: PlexPlaybackRequest) async -> PlexMetadata?
     /// Frees the server's transcoder; a reload or exit leaves it running otherwise.
     func stopTranscode(_ request: PlexPlaybackRequest) async
-    /// Opens the server's play session before the player asks for media.
-    func openPlaySession(_ request: PlexPlaybackRequest) async
+    /// Opens the server's play session before the player asks for media. Returns the server's refusal
+    /// when its decision says no.
+    @discardableResult
+    func openPlaySession(_ request: PlexPlaybackRequest) async -> ServerRefusal?
     /// Sets the audio or subtitle stream a new transcode session reads.
     func selectStream(_ picks: TrackPicks, in request: PlexPlaybackRequest) async
     func artworkURL(for item: PlexMetadata, kind: PlexSession.ArtworkKind, width: Int, height: Int) -> URL?
     func imageURL(path: String?, width: Int, height: Int, serverID: String?) -> URL?
     /// Repaint what shows watch state.
     func watchStateDidChange() async
+}
+
+extension PlayerBackend {
+    func preparePlayback(replacing previous: PlexPlaybackRequest?,
+                         while isCurrent: @MainActor () -> Bool,
+                         operation: @MainActor () async throws -> PlexPlaybackRequest) async throws -> PlexPlaybackRequest? {
+        guard isCurrent(), !Task.isCancelled else { return nil }
+        let request = try await operation()
+        guard isCurrent(), !Task.isCancelled else {
+            await discardPreparedPlayback(request, replacing: previous)
+            return nil
+        }
+        return request
+    }
+
+    func discardPreparedPlayback(_ request: PlexPlaybackRequest, replacing previous: PlexPlaybackRequest? = nil) async {
+        if let previous, request.transcodeSessionID == previous.transcodeSessionID,
+           request.providerPlayback?.stream.playSessionID == previous.providerPlayback?.stream.playSessionID { return }
+        await PlaybackReportTimeout.cleanup { await self.stopTranscode(request) }
+    }
 }
 
 extension PlexSession: PlayerBackend {

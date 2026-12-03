@@ -11,7 +11,11 @@ struct MacHomeHero: View {
     let items: [MediaItem]
     /// Width of the page the hero sits in.
     let width: CGFloat
+    /// Side safe-area insets the artwork runs under: the floating sidebar's.
+    var bleed = EdgeInsets()
     @Binding var selection: MediaItemRef?
+    /// A page's artwork is on screen.
+    var onPageShown: ((MediaItemRef) -> Void)?
     @State private var hovering = false
     @State private var inView = true
     @State private var isPaging = false
@@ -20,9 +24,16 @@ struct MacHomeHero: View {
     private static let parallax: CGFloat = 0.3
     @EnvironmentObject private var playback: MacPlaybackController
     @Environment(\.macOpen) private var open
+    @Environment(\.heroCopies) private var copies
     @Environment(\.scenePhase) private var scenePhase
 
     private var height: CGFloat { min(max(width * 0.42, 300), 520) }
+    private var pageWidth: CGFloat { Self.pageWidth(width, bleed: bleed) }
+
+    /// One artwork page: the page width plus the side insets it bleeds under, as on iOS.
+    static func pageWidth(_ width: CGFloat, bleed: EdgeInsets) -> CGFloat {
+        width + bleed.leading + bleed.trailing
+    }
     private var index: Int { items.firstIndex { $0.ref == selection } ?? 0 }
     private var current: MediaItem? { items[safe: index] }
 
@@ -37,10 +48,9 @@ struct MacHomeHero: View {
                                    startPoint: .top, endPoint: .bottom)
                         .allowsHitTesting(false)
                 }
-                .frame(width: width, height: height)
-                .clipped()
-                .contentShape(Rectangle())
-                .onTapGesture { open(.detail(current)) }
+                // Full bleed under the sidebar, as on iOS: inset by it, the pager's position and
+                // its paging step disagreed and a swipe stuttered from page to page.
+                .ignoresSafeArea(edges: .horizontal)
                 // Fades out at the bottom into the page's ambient wash.
                 .mask {
                     LinearGradient(stops: [.init(color: .white, location: 0.8), .init(color: .clear, location: 1)],
@@ -55,7 +65,6 @@ struct MacHomeHero: View {
             }
             .frame(width: width, height: height)
             .environment(\.colorScheme, .dark)
-            .macContextMenu(current)
             .onHover { hovering = $0 }
             .onScrollVisibilityChange(threshold: 0.3) { inView = $0 }
             // Keyed on the shown page, so any move restarts the wait and a refresh that drops it re-seats.
@@ -86,20 +95,29 @@ struct MacHomeHero: View {
                 // Eager: a lazy stack blanked the outgoing page mid-scroll on iOS.
                 HStack(spacing: 0) {
                     ForEach(items) { item in
-                        MacItemArtwork(item: item, kind: .backdrop, width: width, aspectRatio: 16 / 9, swapsTitledBackdrop: true)
-                            .frame(width: width, height: height)
+                        // Pages take the pager's own width, so they always match its paging step.
+                        MacItemArtwork(item: item, kind: .backdrop, width: pageWidth, aspectRatio: 16 / 9, swapsTitledBackdrop: true)
+                            .environment(\.onArtworkShown, onPageShown.map { report in { report(item.id) } })
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .clipped()
                             .visualEffect { content, proxy in
                                 content.offset(x: -proxy.frame(in: .scrollView(axis: .horizontal)).minX * Self.parallax)
                             }
-                            .frame(width: width, height: height)
+                            .containerRelativeFrame(.horizontal)
+                            .frame(height: height)
                             .clipped()
+                            // Click and right-click live on the pages, inside the scroll view: a gesture
+                            // around the pager hid it from hit testing, so a trackpad swipe never reached it.
+                            .contentShape(Rectangle())
+                            .onTapGesture { open(.detail(copies[item.ref] ?? item)) }
+                            .macContextMenu(copies[item.ref] ?? item)
                             .id(item.id)
                     }
                 }
                 .scrollTargetLayout()
+                .background { MacHeroSwipeLimit().allowsHitTesting(false) }
             }
-            .scrollTargetBehavior(.paging)
+            .scrollTargetBehavior(MacHeroPaging())
             .scrollIndicators(.never)
             .scrollPosition(id: $selection)
             .onScrollPhaseChange { _, phase in isPaging = phase != .idle }
@@ -124,11 +142,13 @@ struct MacHomeHero: View {
     }
 
     private func arrow(_ symbol: String, label: LocalizedStringKey, step: Int) -> some View {
+        // The bubble is part of the label, so a click anywhere on it pages, not only on the glyph.
         Button { page(by: step) } label: {
             Image(systemName: symbol).font(.title3.bold()).frame(width: 36, height: 36)
+                .background(.ultraThinMaterial, in: .circle)
+                .contentShape(.circle)
         }
         .buttonStyle(.plain)
-        .background(.ultraThinMaterial, in: .circle)
         .accessibilityLabel(label)
     }
 
@@ -149,7 +169,7 @@ struct MacHomeHero: View {
         .frame(maxHeight: .infinity, alignment: .bottom)
     }
 
-    /// Left and Right page the hero while Home is showing.
+    /// Left and Right page the hero while the page is showing.
     private var pagingKeys: some View {
         Group {
             Button("Previous") { page(by: -1) }.keyboardShortcut(.leftArrow, modifiers: [])
@@ -161,11 +181,77 @@ struct MacHomeHero: View {
     }
 }
 
+/// One page per swipe, as on iPad. System paging on the Mac settles on the page nearest where the
+/// fingers left it, so a long swipe ran through several pages and a short one sprang back.
+private struct MacHeroPaging: ScrollTargetBehavior {
+    /// How far the fingers must carry the page to turn it. The Mac reports no swipe velocity here,
+    /// so a short flick and a slow nudge look alike.
+    static let turnDistance: CGFloat = 50
+
+    func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
+        let width = context.containerSize.width
+        guard width > 0 else { return }
+        let start = (context.originalTarget.rect.minX / width).rounded()
+        let travel = target.rect.minX - context.originalTarget.rect.minX
+        let step: CGFloat = abs(travel) < Self.turnDistance ? 0 : (travel > 0 ? 1 : -1)
+        let lastPage = max(0, (context.contentSize.width / width).rounded() - 1)
+        target.rect.origin.x = min(max(start + step, 0), lastPage) * width
+    }
+}
+
+/// Stops a trackpad swipe a page from where it began, so the pager cannot be dragged through
+/// several pages before `MacHeroPaging` settles it. Sits inside the pager to find its scroll view.
+private struct MacHeroSwipeLimit: NSViewRepresentable {
+    func makeNSView(context: Context) -> LimitView { LimitView() }
+    func updateNSView(_ view: LimitView, context: Context) {}
+
+    final class LimitView: NSView {
+        private var monitor: Any?
+        /// The pager's offset when a swipe on it began.
+        private var startX: CGFloat?
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+                self?.filter(event) ?? event
+            }
+        }
+
+        private func filter(_ event: NSEvent) -> NSEvent? {
+            guard let pager = enclosingScrollView, event.window === window else { return event }
+            let x = pager.contentView.bounds.origin.x
+            switch event.phase {
+            case .began:
+                startX = pager.bounds.contains(pager.convert(event.locationInWindow, from: nil)) ? x : nil
+            case .changed:
+                // The page moves against the delta: past a page, drop what would pull it further.
+                if let startX, abs(x - startX) >= pager.contentView.bounds.width, (x - startX) * event.scrollingDeltaX < 0 {
+                    return nil
+                }
+            case .ended, .cancelled:
+                startX = nil
+            default:
+                break
+            }
+            return event
+        }
+    }
+}
+
 /// Logo, metadata and buttons for the shown page; the logo and metadata crossfade between pages.
 private struct MacHeroControls: View {
     let item: MediaItem
     @Environment(\.macActions) private var actions
     @Environment(\.macOpen) private var open
+    @Environment(\.heroCopies) private var copies
+
+    /// What Play and Details reach: your copy of a Discover title when a server has it.
+    private var target: MediaItem { copies[item.ref] ?? item }
 
     private var metadataLine: String {
         [item.episodeCode ?? item.year.map(String.init), item.genres?.first].compactMap { $0 }.joined(separator: " · ")
@@ -190,19 +276,48 @@ private struct MacHeroControls: View {
             .allowsHitTesting(false)
 
             HStack(spacing: 10) {
-                if IOSPlaybackGate.canPlay(item.ref) {
-                    Button { actions.play(item) } label: {
-                        Label(item.isInProgress ? "Resume" : "Play", systemImage: "play.fill")
-                            .overlay { if actions.preparingID == item.ref.actionKey { ProgressView().controlSize(.small) } }
+                if IOSPlaybackGate.canPlay(target.ref) {
+                    Button { actions.play(target) } label: {
+                        Label(target.isInProgress ? "Resume" : "Play", systemImage: "play.fill")
+                            .overlay { if actions.preparingID == target.ref.actionKey { ProgressView().controlSize(.small) } }
                     }
                     .buttonStyle(.borderedProminent)
+                } else if target.isMetadataOnly {
+                    MacHeroWatchlistButton(item: item)
                 }
-                Button { open(.detail(item)) } label: { Label("Details", systemImage: "info.circle") }
+                Button { open(.detail(target)) } label: { Label("Details", systemImage: "info.circle") }
                     .buttonStyle(.bordered)
             }
             .controlSize(.large)
         }
         .padding(.horizontal, MacMetrics.pageMargin)
         .padding(.bottom, 36)
+    }
+}
+
+extension EnvironmentValues {
+    /// Discover: your copy of a hero title (TMDB's), which its Play, Details, click and menu reach. Empty elsewhere.
+    @Entry var heroCopies: [MediaItemRef: MediaItem] = [:]
+}
+
+/// A TMDB title's main button (Discover's hero): it has nothing to play, as on its page.
+private struct MacHeroWatchlistButton: View {
+    let item: MediaItem
+    @EnvironmentObject private var browse: BrowseStore
+    @Environment(\.macActions) private var actions
+    /// Redraws when the list changes, which is where a TMDB title's answer comes from.
+    @ObservedObject private var watchlist = PlexWatchlistService.shared
+
+    var body: some View {
+        if browse.supportsWatchlist(item) {
+            let onList = browse.isOnWatchlist(item)
+            let help: LocalizedStringKey = onList ? "Remove from Watchlist" : "Add to Watchlist"
+            Button { actions.setWatchlisted(item, !onList) } label: {
+                Label("Watchlist", systemImage: onList ? "checkmark" : "plus")
+            }
+            .buttonStyle(.borderedProminent)
+            .help(help)
+            .accessibilityLabel(help)
+        }
     }
 }

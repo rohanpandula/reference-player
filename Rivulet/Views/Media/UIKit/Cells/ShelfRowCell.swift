@@ -16,6 +16,7 @@ final class ShelfRowCell: UICollectionViewCell {
         case poster
         case music   // 1:1 square (same width as poster)
         case live    // Live TV Browse card (16:9, four across)
+        case homeLive // the same card on Home, at Home's margin
         case person  // cast or crew circle (CastCollectionCell), poster width
         case episode // Search's episode card (EpisodeCollectionCell), the detail page's rail
 
@@ -31,7 +32,7 @@ final class ShelfRowCell: UICollectionViewCell {
             case .music:            return MediaRowMetrics.music
             case .person:           return MediaRowMetrics.person
             case .episode:          return EpisodeCollectionCell.searchTile
-            case .live:             return nil
+            case .live, .homeLive:  return nil
             }
         }
         /// Spacing between cell frames.
@@ -41,12 +42,14 @@ final class ShelfRowCell: UICollectionViewCell {
             case .continueWatching: return MediaRowMetrics.cwFullCount
             case .episode:          return 4
             case .poster, .music, .person: return MediaRowMetrics.posterFullCount
-            case .live:             return MediaRowMetrics.liveFullCount
+            case .live, .homeLive:  return MediaRowMetrics.liveFullCount
             }
         }
         var pitch: CGFloat { tileWidth + gap }
+        /// How far a focused tile grows above its resting artwork.
+        var focusRise: CGFloat { (tile?.growth.height ?? MediaRowMetrics.focusGrowth) / 2 }
         /// Inset of the first cell frame: it rests the artwork on the margin.
-        var leading: CGFloat { tile?.leading ?? MediaRowMetrics.liveLeading }
+        var leading: CGFloat { tile?.leading ?? margin }
         /// The row's margin, where its header and its artwork rest.
         var margin: CGFloat { self == .live ? MediaRowMetrics.liveLeading : MediaRowMetrics.rowLeading }
     }
@@ -66,6 +69,11 @@ final class ShelfRowCell: UICollectionViewCell {
     var onFocusItem: ((Int) -> Void)?
     /// Reports resting offsets so the owner can restore them across reuse.
     var onOffsetChanged: ((CGFloat) -> Void)?
+    /// The header text over this row when it lives outside the cell (Home's section header).
+    var liftingHeader: (() -> UIView?)?
+    private weak var liftedHeader: UIView?
+    /// The focused tile and the offset the row rests at, kept for `refreshHeaderLift`.
+    private var liftFocus: (item: Int?, offset: CGFloat) = (nil, 0)
 
     /// Focused tile index in this row, nil off-row or on the skeleton. Play/Pause bubbles to the
     /// owning controller with no per-tile callback, so the controller reads it from here.
@@ -96,6 +104,8 @@ final class ShelfRowCell: UICollectionViewCell {
     /// overshoot is simply added to the inner content insets so tiles, peeks
     /// and landings line up with the panel exactly like the home rows.
     private var panelOvershoot: (left: CGFloat, right: CGFloat) = (0, 0)
+    /// Extra tile height under the artwork for a title line (`PosterCaption`); 0 without one.
+    private var captionHeight: CGFloat = 0
 
     /// Optional in-cell header title (the below-fold Related row draws its
     /// "Related" header here so it self-aligns with the tiles; the home rows
@@ -111,6 +121,11 @@ final class ShelfRowCell: UICollectionViewCell {
 
     static let headerHeight: CGFloat = 44
 
+    /// The in-cell header's opacity: a detail page's first row fades its title in with the scroll.
+    var headerAlpha: CGFloat = 1 {
+        didSet { headerLabel.alpha = headerAlpha }
+    }
+
     private let headerLabel: UILabel = {
         let l = UILabel()
         l.translatesAutoresizingMaskIntoConstraints = false
@@ -121,7 +136,6 @@ final class ShelfRowCell: UICollectionViewCell {
     }()
     private var headerLeadingConstraint: NSLayoutConstraint!
     private var headerHeightConstraint: NSLayoutConstraint!
-    private var rowWidthConstraint: NSLayoutConstraint!
 
     /// True while the preview carousel covers this row: its tiles fly as the
     /// cards, so the real ones stay hidden. `willDisplay` covers reused cells.
@@ -198,6 +212,9 @@ final class ShelfRowCell: UICollectionViewCell {
         // land at arbitrary offsets, and didUpdateFocus drives pitch-aligned
         // offsets instead. Programmatic offsets still work when disabled.
         rowCollectionView.isScrollEnabled = false
+        // The flow layout insets from contentInset and nothing reads margins. Without this, every
+        // safe-area change during Home's vertical scroll re-derives margins and invalidates the row's layout.
+        rowCollectionView.insetsLayoutMarginsFromSafeArea = false
         // No per-row focus memory: entering a row should land on the tile in
         // the same SCREEN column you came from (the engine's geometric pick),
         // like ATV+ — not on whatever tile this row last had focused.
@@ -222,14 +239,6 @@ final class ShelfRowCell: UICollectionViewCell {
         contentView.addSubview(rowCollectionView)
         headerLeadingConstraint = headerLabel.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: MediaRowMetrics.rowLeading)
         headerHeightConstraint = headerLabel.heightAnchor.constraint(equalToConstant: 0)
-        // Width is constraint-driven (not a trailing pin): when screen-aligned
-        // the inner collection must reach the screen's RIGHT edge even if the
-        // host cell is narrower than the screen, otherwise the peeking tile's
-        // frame falls outside the collection's bounds and its cell is never
-        // realized ("pops into place" instead of sliding in). Defaults to the
-        // cell width (home behavior); updated in layoutSubviews.
-        rowWidthConstraint = rowCollectionView.widthAnchor.constraint(equalToConstant: MediaRowMetrics.posterWidth)
-        rowWidthConstraint.priority = .required
         NSLayoutConstraint.activate([
             headerLabel.topAnchor.constraint(equalTo: contentView.topAnchor),
             headerLeadingConstraint,
@@ -239,17 +248,8 @@ final class ShelfRowCell: UICollectionViewCell {
             rowCollectionView.topAnchor.constraint(equalTo: headerLabel.bottomAnchor),
             rowCollectionView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
             rowCollectionView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
-            rowWidthConstraint,
+            rowCollectionView.widthAnchor.constraint(equalTo: contentView.widthAnchor),
         ])
-    }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        // The inner collection spans the cell.
-        let targetWidth = bounds.width
-        if abs(rowWidthConstraint.constant - targetWidth) > 0.5 {
-            rowWidthConstraint.constant = targetWidth
-        }
     }
 
     @available(*, unavailable)
@@ -261,6 +261,9 @@ final class ShelfRowCell: UICollectionViewCell {
     override func prepareForReuse() {
         super.prepareForReuse()
         pendingFocusIndex = nil
+        headerAlpha = 1
+        liftedHeader?.transform = .identity
+        liftedHeader = nil
         // Belongs to the row this cell WAS showing; carrying it into a
         // different row would restore focus to an unrelated tile index.
         lastFocusedItemIndex = nil
@@ -284,12 +287,26 @@ final class ShelfRowCell: UICollectionViewCell {
                    hasSkeleton: Bool,
                    contentToken: Int,
                    initialOffset: CGFloat,
-                   panelOvershoot: (left: CGFloat, right: CGFloat) = (0, 0)) {
+                   panelOvershoot: (left: CGFloat, right: CGFloat) = (0, 0),
+                   captionHeight: CGFloat = 0,
+                   contentTokenPrefix: ((Int) -> Int)? = nil) {
         let kindChanged = kind != tileKind || panelOvershoot != self.panelOvershoot
+            || captionHeight != self.captionHeight
         tileKind = kind
         self.panelOvershoot = panelOvershoot
+        self.captionHeight = captionHeight
         if kindChanged {
             applyMetrics(for: kind)
+        }
+
+        // A page appended past unchanged tiles grows the row in place: the crossfade
+        // reload below flashed every tile on screen at each page during a fast scroll.
+        if !kindChanged, hasBoundContent, contentToken != self.contentToken,
+           realCount > self.realCount, let contentTokenPrefix,
+           contentTokenPrefix(self.realCount) == self.contentToken {
+            self.contentToken = contentToken
+            updateCounts(realCount: realCount, hasSkeleton: hasSkeleton)
+            return
         }
 
         if kindChanged || contentToken != self.contentToken {
@@ -463,6 +480,9 @@ final class ShelfRowCell: UICollectionViewCell {
         let visible = rowCollectionView.indexPathsForVisibleItems.sorted { $0.item < $1.item }
 
         let visibleBounds = window.bounds.insetBy(dx: -80, dy: -80)
+        // One screen update puts every tile the caller un-hid on the render server; later captures
+        // read that state instead of each waiting for a screen update of its own.
+        var needsScreenUpdate = afterScreenUpdates
         return visible
             .compactMap { indexPath -> PreviewEntrySnapshot? in
                 let targetIndex: Int
@@ -476,13 +496,15 @@ final class ShelfRowCell: UICollectionViewCell {
                       let cell = rowCollectionView.cellForItem(at: indexPath),
                       cell.convert(cell.bounds, to: window).intersects(visibleBounds)
                 else { return nil }
-                return PreviewEntrySnapshot.capture(
-                    cell, itemIndex: targetIndex, in: window, afterScreenUpdates: afterScreenUpdates)
+                let snapshot = PreviewEntrySnapshot.capture(
+                    cell, itemIndex: targetIndex, in: window, afterScreenUpdates: needsScreenUpdate)
+                if snapshot != nil { needsScreenUpdate = false }
+                return snapshot
             }
     }
 
     private func applyMetrics(for kind: TileKind) {
-        flow.itemSize = CGSize(width: kind.tileWidth, height: kind.tileHeight)
+        flow.itemSize = CGSize(width: kind.tileWidth, height: kind.tileHeight + captionHeight)
         flow.minimumLineSpacing = kind.gap
         flow.minimumInteritemSpacing = kind.gap
         flow.sectionInset = UIEdgeInsets(
@@ -504,7 +526,17 @@ final class ShelfRowCell: UICollectionViewCell {
     }
 
     private func maxColumn() -> Int {
-        max(0, displayCount - tileKind.fullCount)
+        max(0, displayCount - visibleCount)
+    }
+
+    /// Tiles fully in view at once: the kind's grid count on a full-width row, fewer on a narrower
+    /// one (Search beside its grid keyboard). With the grid count there, focus walked off the
+    /// visible edge before the row scrolled.
+    private var visibleCount: Int {
+        let width = rowCollectionView.bounds.width - panelOvershoot.left - panelOvershoot.right
+        guard width > 0 else { return tileKind.fullCount }
+        let fit = Int((width - 2 * tileKind.leading + tileKind.gap + 0.5) / tileKind.pitch)
+        return min(tileKind.fullCount, max(1, fit))
     }
 
     /// Smallest window shift that brings `itemIndex` fully into view. While a
@@ -514,7 +546,7 @@ final class ShelfRowCell: UICollectionViewCell {
     private func snappedOffset(toShow itemIndex: Int) -> CGFloat {
         let logicalX = offsetLink != nil ? animTargetX : rowCollectionView.contentOffset.x
         let fCur = column(for: logicalX)
-        var f = min(max(fCur, itemIndex - (tileKind.fullCount - 1)), itemIndex)
+        var f = min(max(fCur, itemIndex - (visibleCount - 1)), itemIndex)
         f = min(max(0, f), maxColumn())
         return CGFloat(f) * tileKind.pitch
     }
@@ -580,7 +612,7 @@ extension ShelfRowCell: UICollectionViewDataSource, UICollectionViewDelegate {
             switch tileKind {
             case .continueWatching: layout = .continueWatching
             case .music: layout = .music
-            case .poster, .live, .person, .episode: layout = .poster
+            case .poster, .live, .homeLive, .person, .episode: layout = .poster
             }
             cell.configure(layout: layout)
             return cell
@@ -614,13 +646,51 @@ extension ShelfRowCell: UICollectionViewDataSource, UICollectionViewDelegate {
     func collectionView(_ collectionView: UICollectionView,
                         didUpdateFocusIn context: UICollectionViewFocusUpdateContext,
                         with coordinator: UIFocusAnimationCoordinator) {
-        guard let next = context.nextFocusedIndexPath else { return }
+        let next = context.nextFocusedIndexPath
+        let target = next.map { snappedOffset(toShow: $0.item) } ?? collectionView.contentOffset.x
+        updateHeaderLift(focusedItem: next?.item, offset: target, coordinator: coordinator)
+        guard let next else { return }
         lastFocusedItemIndex = next.item
         if next.item < realCount { onFocusItem?(next.item) }
-        let target = snappedOffset(toShow: next.item)
         guard abs(target - collectionView.contentOffset.x) > 0.5 else { return }
         animateOffset(to: target)
         onOffsetChanged?(target)
+    }
+
+    /// The Apple TV app lifts a row's header by the focused tile's upward growth while that tile's
+    /// grown frame overlaps the header text (VideosUI 27 0x202f39f04).
+    private func updateHeaderLift(focusedItem: Int?, offset: CGFloat, coordinator: UIFocusAnimationCoordinator) {
+        liftFocus = (focusedItem, offset)
+        liftHeader(liftingHeader?()) { coordinator.addCoordinatedAnimations($0, completion: nil) }
+    }
+
+    /// Moving up, a row takes focus before its header is on screen, so the page passes the header in
+    /// as it appears.
+    func refreshHeaderLift(header: UIView?) {
+        header?.superview?.layoutIfNeeded()
+        liftHeader(header) { UIView.animate(withDuration: 0.25, animations: $0) }
+    }
+
+    private func liftHeader(_ pageHeader: UIView?, animate: (@escaping () -> Void) -> Void) {
+        let (focusedItem, offset) = liftFocus
+        let header = pageHeader ?? (headerLabel.isHidden ? nil : headerLabel)
+        if let old = liftedHeader, old !== header {
+            animate { old.transform = .identity }
+        }
+        liftedHeader = header
+        guard let header else { return }
+        var overlaps = false
+        if let item = focusedItem,
+           let frame = flow.layoutAttributesForItem(at: IndexPath(item: item, section: 0))?.frame {
+            // Where the tile will rest once the row has scrolled to `offset`.
+            let tile = convert(frame.offsetBy(dx: rowCollectionView.contentOffset.x - offset, dy: 0),
+                               from: rowCollectionView)
+            let text = header.convert(header.bounds, to: self)
+            overlaps = tile.minX < text.maxX && tile.maxX > text.minX
+        }
+        let transform = overlaps ? CGAffineTransform(translationX: 0, y: -tileKind.focusRise) : .identity
+        guard header.transform != transform else { return }
+        animate { header.transform = transform }
     }
 
     /// Keep a Left press at the window edge from escaping to the sidebar

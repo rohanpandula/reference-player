@@ -30,6 +30,8 @@ final class BrowseStore: ObservableObject {
     /// Bumped when a Home or hero setting changes, so Home redraws from `UserDefaults`.
     @Published var homeSettingsRevision = 0
     @Published private(set) var isLoadingContent = false
+    /// A refresh has run to its end at least once, whatever it found.
+    @Published private(set) var hasRefreshed = false
     /// Other servers still to answer; a tab on one of their libraries waits for this.
     @Published private(set) var isLoadingOtherServers = false
     @Published private(set) var contentError: String?
@@ -135,7 +137,12 @@ final class BrowseStore: ObservableObject {
             resetForNewSession()
         }
         isLoadingContent = true
-        defer { if generation == refreshGeneration { isLoadingContent = false } }
+        defer {
+            if generation == refreshGeneration {
+                isLoadingContent = false
+                hasRefreshed = true
+            }
+        }
         isLoadingOtherServers = !secondary.isEmpty
         do {
             // The selected server's failure is the page's; another server's only drops its rows.
@@ -182,6 +189,7 @@ final class BrowseStore: ObservableObject {
     /// Called after playback or a watched toggle: repaint open pages, then Home.
     func watchStateDidChange() async {
         PlexNetworkManager.shared.forgetRecentReads()
+        TitleCopies.Cache.shared.removeAll()
         watchStateRevision += 1
         await refresh()
     }
@@ -228,7 +236,7 @@ final class BrowseStore: ObservableObject {
     /// The servers and the Plex token: a change of either means different rows, not a refresh.
     private static func signature(selected: (any MediaProvider)?, secondary: [any MediaProvider]) -> String {
         let plex = (selected as? PlexProvider).map { "\($0.id)|\($0.serverURL)|\($0.authToken)" } ?? ""
-        return ([plex] + secondary.map { ($0 as? PlexProvider).map { "\($0.id)|\($0.authToken)" } ?? $0.id }).joined(separator: ",")
+        return ([plex] + secondary.map { ($0 as? PlexProvider).map { "\($0.id)|\($0.authToken)" } ?? $0.sessionKey }).joined(separator: ",")
     }
 
     private func apply(_ assembled: HomeFeed.Assembled) {
@@ -271,6 +279,11 @@ final class BrowseStore: ObservableObject {
 
     static let continueWatchingID = "continueWatching"
 
+    /// Home has rows to draw, or another server's libraries beside a failed server's banner.
+    var hasHomeContent: Bool {
+        continueWatchingHub != nil || !shelves.isEmpty || (!failures.isEmpty && !libraries.isEmpty)
+    }
+
     // MARK: - Playlists
 
     private func playlistsOf(_ providers: [any MediaProvider]) async -> [String: [MediaPlaylist]?] {
@@ -303,8 +316,11 @@ final class BrowseStore: ObservableObject {
     private func loadPermissions(_ providers: [any MediaProvider]) async {
         for provider in providers where !checkedPermissions.contains(provider.id) {
             checkedPermissions.insert(provider.id)
-            if await provider.canDeleteMedia() { deletableProviders.insert(provider.id) }
             if await !provider.canRefreshMetadata() { refreshBlocked.insert(provider.id) }
+        }
+        // Delete is asked on every refresh until allowed; providers keep the answers servers gave (#561).
+        for provider in providers where !deletableProviders.contains(provider.id) {
+            if await provider.canDeleteMedia() { deletableProviders.insert(provider.id) }
         }
         // Download is asked until a server answers, so one failed read never hides it for the session.
         var asked = downloadPermissions
@@ -328,8 +344,9 @@ final class BrowseStore: ObservableObject {
         item.kind.plexType != nil && !refreshBlocked.contains(item.ref.providerID)
     }
 
+    /// A TMDB title (Discover) has no server, but goes on the account's Plex watchlist all the same.
     func supportsWatchlist(_ item: MediaItem) -> Bool {
-        registry.provider(for: item.ref.providerID)?.supportsWatchlist == true
+        (item.tmdbID != nil || registry.provider(for: item.ref.providerID)?.supportsWatchlist == true)
             && PlexAuthManager.shared.accountContentToken != nil && item.kind.plexType != nil
     }
 
@@ -372,6 +389,7 @@ final class BrowseStore: ObservableObject {
     /// Without a request, from the ids a list carries: Plex's list of movies and shows.
     func isOnWatchlist(_ item: MediaItem) -> Bool {
         let service = PlexWatchlistService.shared
+        if item.isMetadataOnly { return service.isListed(tmdb: item) }
         return WatchlistMembership.isListed(item, plexGUIDs: Set(service.watchlistItems.compactMap(\.plexGUID)),
                                             contains: { service.contains(guid: $0) })
     }
@@ -387,7 +405,16 @@ final class BrowseStore: ObservableObject {
         await watchStateDidChange()
     }
 
+    /// The title page's answer: a TMDB title from the list held here, a server's title from its
+    /// server (an episode or season stands for its show). Nil when the item can't be listed.
+    func watchlistState(_ item: MediaItem) async -> Bool? {
+        guard supportsWatchlist(item) else { return nil }
+        if item.isMetadataOnly { return isOnWatchlist(item) }
+        return await registry.provider(for: item.ref.providerID)?.isOnWatchlist(item.ref)
+    }
+
     func setWatchlisted(_ on: Bool, item: MediaItem) async throws {
+        if item.isMetadataOnly { return try await PlexWatchlistService.shared.setListed(on, tmdb: item) }
         let provider = try provider(for: item.ref)
         if on { try await provider.addToWatchlist(item.ref) } else { try await provider.removeFromWatchlist(item.ref) }
     }
@@ -436,16 +463,24 @@ final class BrowseStore: ObservableObject {
         return imageURL(url, providerID: item.ref.providerID, width: width, height: height)
     }
 
-    /// `url` resized by its server at the given pixel size. A server no longer signed in leaves it as is.
+    /// `url` resized by its server at the given pixel size, or by TMDB for a TMDB title.
+    /// A server no longer signed in leaves it as is.
     func imageURL(_ url: URL?, providerID: String, width: Int, height: Int) -> URL? {
         guard let url else { return nil }
+        if providerID == TMDBMediaMapper.providerID { return TMDBMediaMapper.sizedPoster(url, width: width) }
         return registry.provider(for: providerID)?.imageURL(url, width: width, height: height) ?? url
     }
 
     /// Episodes and seasons take their show's logo, which list responses omit; the provider finds
     /// and remembers it. Kept here too so a view can draw it on its first frame.
     func logoURL(for item: MediaItem) async -> URL? {
-        guard let provider = registry.provider(for: item.ref.providerID) else { return item.artwork.logo }
+        guard let provider = registry.provider(for: item.ref.providerID) else {
+            // A TMDB title (Discover) takes TMDB's own logo, as on tvOS.
+            guard item.isMetadataOnly, let tmdb = item.heroTMDB else { return item.artwork.logo }
+            let url = await TMDBLogoCache.shared.logoURL(tmdbId: tmdb.id, type: tmdb.type)
+            if let url { logos[item.logoOwner] = url }
+            return url
+        }
         let url = await provider.logoURL(for: item)
         if let url { logos[item.logoOwner] = url }
         return url

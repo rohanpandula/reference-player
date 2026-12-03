@@ -23,9 +23,21 @@ final class MacPlexPlayback: ObservableObject {
     @Published private(set) var queue: PlayQueue<PlexMetadata>?
     /// The server's reason when it ended this play session (dashboard Stop, paused too long; #403).
     @Published private(set) var serverStopReason: String?
+    /// The server's refusal from its last decision (Plex Pass needed, no way to convert): shown when it
+    /// blocks the stream, or when the load fails after it.
+    @Published private(set) var serverRefusal: ServerRefusal?
+    /// A fallback reload is under way: the failure that started it is not shown over it.
+    @Published private(set) var isFallingBack = false
+    /// A passing note for the player, such as why a transcode plays instead of the file.
+    @Published private(set) var notice: PlaybackNotice?
+    /// The last position the stream played at, which a failure may have zeroed on the engine.
+    private var lastPlayhead: TimeInterval = 0
 
     private let plex: any PlayerBackend
     private var skippedMarkerIDs: Set<String> = []
+    private var reportedStopped: Bool { timeline.isStopped }
+    private let playbackReports = PlaybackReportQueue()
+    private var reportPosition = PlaybackReportPosition()
     /// Set by `end()`: a load or reload still in flight must not start playback afterwards.
     private var ended = false
     /// Titles played in a row by the countdown; the Autoplay Limit stops the chain.
@@ -33,15 +45,18 @@ final class MacPlexPlayback: ObservableObject {
     private var countdownTask: Task<Void, Never>?
     private var nextLookupTask: Task<Void, Never>?
     private var nextTask: Task<Void, Never>?
+    /// The outgoing item has reported stopped and the next one is being prepared: it must not reopen.
+    private var switchingItem = false
     private var reloadTask: Task<Void, Never>?
     private var longStallTask: Task<Void, Never>?
-    /// When this player reports to the server; the rule lives in RivuletCore.
+    private var transcodeStartWatch: Task<Void, Never>?
     private lazy var timeline: PlaybackTimeline = {
-        let timeline = PlaybackTimeline(position: { [weak self] in self?.player.currentTime ?? 0 }) { [weak self] state, time in
-            // The server hears nothing about a clip.
-            guard let self, !isPlayingCinemaExtra else { return { nil } }
+        let timeline = PlaybackTimeline(reports: playbackReports, position: { [weak self] in self?.player.currentTime ?? 0 }) { [weak self] state, time in
+            guard let self, !self.isPlayingCinemaExtra else { return { nil } }
             let request = request, plex = plex
-            return { await plex.reportProgress(for: request, time: time, state: state.rawValue) }
+            let position = reportPosition.resolve(time, isLoading: player.state == .loading,
+                                                  isStarting: player.isStarting, hasStarted: playbackStart.streamHasPlayed)
+            return { await plex.reportProgress(for: request, time: position, state: state.rawValue) }
         }
         timeline.onTerminated = { [weak self] in self?.endForServerTermination($0) }
         return timeline
@@ -52,7 +67,7 @@ final class MacPlexPlayback: ObservableObject {
     /// Server stream ids a fresh load still has to select on the engine.
     private var pendingEngineAudio: Int?
     private var pendingEngineSubtitle: SubtitlePick?
-    private var hasPlayed = false
+    private var playbackStart = PlaybackStartState()
     private var didFallBack = false
     /// Subtitles turned off in the player hold for this title, whatever the saved mode.
     private var subtitlesPickedOff = false
@@ -60,10 +75,18 @@ final class MacPlexPlayback: ObservableObject {
     private var needsStartingTracks = false
     private var cancellables = Set<AnyCancellable>()
 
-    init(request: PlexPlaybackRequest, plex: any PlayerBackend, queue: PlayQueue<PlexMetadata>? = nil) {
+    private let loadPlayer: (AetherPlayer, PlexPlaybackRequest, Bool, Int?) async throws -> Void
+
+    init(request: PlexPlaybackRequest, plex: any PlayerBackend, queue: PlayQueue<PlexMetadata>? = nil,
+         loadPlayer: @escaping (AetherPlayer, PlexPlaybackRequest, Bool, Int?) async throws -> Void = { player, request, keepingTransport, audioStreamIndex in
+             try await player.load(url: request.url, headers: request.headers, startTime: request.startTime,
+                                   externalSubtitles: request.sidecarSubtitles, audioStreamIndex: audioStreamIndex,
+                                   keepingTransport: keepingTransport, stackedParts: request.stackedParts)
+         }) {
         self.request = request
         self.plex = plex
         self.queue = queue
+        self.loadPlayer = loadPlayer
         observePlayer()
     }
 
@@ -131,6 +154,7 @@ final class MacPlexPlayback: ObservableObject {
     }
 
     func end() {
+        WatchTogetherClient.shared.playbackClosed(self)
         ended = true
         cancellables.removeAll()
         countdownTask?.cancel()
@@ -138,6 +162,8 @@ final class MacPlexPlayback: ObservableObject {
         nextTask?.cancel()
         reloadTask?.cancel()
         longStallTask?.cancel()
+        transcodeStartWatch?.cancel()
+        timeline.transportChanged(.other)
         releaseThumbnails()
         let finish = finishItem(at: player.currentTime)
         let plex = plex
@@ -156,12 +182,19 @@ final class MacPlexPlayback: ObservableObject {
 
     // MARK: - Loading
 
+    private var canLoad: Bool { !ended && serverStopReason == nil && !Task.isCancelled }
+
     /// `startsItem` picks the title's starting tracks from Plex's per-item picks and the saved intents.
     private func load(keepingTransport: Bool = false, startsItem: Bool = false) async {
-        hasPlayed = false
-        timeline.begin()
+        guard canLoad else { return }
+        let loadingRequest = request
         stallTracker.noteSeekOrLoad(at: .now)
+        timeline.begin()
+        let session = playbackReports.session
+        playbackStart.beginLoad(startsItem: startsItem)
         if startsItem {
+            reportPosition = PlaybackReportPosition(startTime: request.startTime ?? 0)
+            lastPlayhead = 0
             subtitlesPickedOff = false
             needsStartingTracks = !isTranscoding
             // Plex reads the part's selection when a transcode session starts.
@@ -169,7 +202,11 @@ final class MacPlexPlayback: ObservableObject {
                 let start = TrackIntentResolver.startingPlexSelection(streams: plexStreams)
                 if start.audio != request.selectedPlexStreamID(streamType: 2)
                     || start.subtitle != SubtitlePick(request.selectedPlexStreamID(streamType: 3)) {
-                    await plex.selectStream(start, in: request)
+                    await plex.selectStream(start, in: loadingRequest)
+                    guard canLoad, playbackReports.session === session else {
+                        await plex.discardPreparedPlayback(loadingRequest, replacing: playbackReports.session === session ? nil : request)
+                        return
+                    }
                 }
                 chosenAudioID = start.audio
                 chosenSubtitle = start.subtitle
@@ -179,17 +216,54 @@ final class MacPlexPlayback: ObservableObject {
         // opens on its default tracks, so picks made on a transcode carry back.
         pendingEngineAudio = isTranscoding ? nil : chosenAudioID
         pendingEngineSubtitle = isTranscoding ? selectedSubtitleID.map(SubtitlePick.track) : chosenSubtitle
-        await plex.openPlaySession(request)
-        guard !ended else { return }
-        try? await player.load(
-            url: request.url,
-            headers: request.headers,
-            startTime: request.startTime,
-            externalSubtitles: request.sidecarSubtitles,
-            keepingTransport: keepingTransport,
-            stackedParts: request.stackedParts
-        )
+        guard canLoad, playbackReports.session === session else {
+            await plex.discardPreparedPlayback(loadingRequest, replacing: playbackReports.session === session ? nil : request)
+            return
+        }
+        let refusal = await plex.openPlaySession(loadingRequest)
+        guard canLoad, playbackReports.session === session else {
+            await plex.discardPreparedPlayback(loadingRequest, replacing: playbackReports.session === session ? nil : request)
+            return
+        }
+        // The server won't send this file, so its transcode plays instead.
+        if refusal?.reason == .directPlayRefused, let step = fallBackToTranscode() {
+            notice = ServerRefusal.directPlayRefusedNotice(convertingTo: step)
+            return
+        }
+        // The server says no, so a transcode would only fail: a quality step plays the file instead,
+        // and the refusal is kept only when shown, so its card never covers the file taking over.
+        if let refusal, refusal.blocksTranscode, fallBackToOriginal(at: loadingRequest.startTime) {
+            serverRefusal = nil
+            return
+        }
+        serverRefusal = refusal?.reason == .directPlayRefused ? nil : refusal
+        if refusal?.blocksTranscode == true {
+            player.stop()
+            return
+        }
+        try? await loadPlayer(player, loadingRequest, keepingTransport, openingAudioStreamIndex)
+        guard canLoad, playbackReports.session === session else {
+            if playbackReports.session === session { player.stop() }
+            await plex.discardPreparedPlayback(loadingRequest, replacing: playbackReports.session === session ? nil : request)
+            return
+        }
         if player.audioIsDropped { fallBackToTranscode() }
+        watchTranscodeStart(loadingRequest)
+    }
+
+    /// A Plex transcode still waiting after the deadline: log why and say so, as on tvOS (#677).
+    private func watchTranscodeStart(_ loading: PlexPlaybackRequest) {
+        transcodeStartWatch?.cancel()
+        guard loading.providerPlayback == nil, let sessionId = loading.transcodeSessionID else { return }
+        transcodeStartWatch = Task { [weak self] in
+            try? await Task.sleep(for: TranscodeStartWatch.deadline)
+            guard let self, !Task.isCancelled, request.transcodeSessionID == sessionId,
+                  !playbackStart.streamHasPlayed, player.state != .paused else { return }
+            let reported = await TranscodeStartWatch.report(
+                serverURL: loading.serverURL, authToken: loading.token, sessionId: sessionId, playerState: "state=\(player.state)")
+            guard !Task.isCancelled, request.transcodeSessionID == sessionId else { return }
+            notice = reported
+        }
     }
 
     func retry() {
@@ -215,9 +289,11 @@ final class MacPlexPlayback: ObservableObject {
         quality: StreamingQuality,
         plan: StreamPlan? = nil,
         at time: TimeInterval? = nil,
-        streams: TrackPicks? = nil
+        streams: TrackPicks? = nil,
+        isFallback: Bool = false
     ) {
         reloadTask?.cancel()
+        if isFallback { isFallingBack = true }
         longStallTask?.cancel()
         let previous = request
         let time = time ?? player.pendingSeekTarget ?? player.currentTime
@@ -225,8 +301,11 @@ final class MacPlexPlayback: ObservableObject {
         // A file that never listed its tracks (a failed start) has no picks to carry.
         let picks = streams ?? (previous.plan == .original && !player.audioTracks.isEmpty ? enginePicksAsPlexIDs() : nil)
         reloadTask = Task { [weak self] in
-            guard let next = try? await plex.reloadedPlayback(of: previous, quality: quality, plan: plan, at: time, streams: picks),
-                  let self, !Task.isCancelled else { return }
+            guard let self else { return }
+            defer { if isFallback { isFallingBack = false } }
+            guard let next = try? await plex.preparePlayback(replacing: previous, while: { self.canLoad }, operation: {
+                try await plex.reloadedPlayback(of: previous, quality: quality, plan: plan, at: time, streams: picks)
+            }) else { return }
             // Same plan from a menu change: only the choice moves.
             if plan == nil, streams == nil, next.plan == previous.plan {
                 var kept = previous
@@ -239,12 +318,18 @@ final class MacPlexPlayback: ObservableObject {
             // Plex reads the part's selection when the session starts, which is the first fetch.
             if next.plan != .original, let picks {
                 await plex.selectStream(picks, in: previous)
-                guard !Task.isCancelled else { return }
+                guard canLoad else {
+                    await plex.discardPreparedPlayback(next, replacing: previous)
+                    return
+                }
                 if let audio = picks.audio { chosenAudioID = audio }
                 if let subtitle = picks.subtitle { chosenSubtitle = subtitle }
             }
-            Task { await plex.stopTranscode(previous) }
-            guard !ended else { return }
+            let pendingReports = playbackReports.tail
+            Task {
+                await pendingReports?.value
+                await plex.stopTranscode(previous)
+            }
             request = next
             await load(keepingTransport: true)
         }
@@ -253,6 +338,9 @@ final class MacPlexPlayback: ObservableObject {
     /// Auto only: two stalls in a minute, or one that lasts, drops a step.
     private func stallChanged(_ stalled: Bool) {
         longStallTask?.cancel()
+        if playbackStart.itemHasPlayed, !reportedStopped, player.state == .playing {
+            report(stalled ? "buffering" : "playing")
+        }
         guard stalled, request.quality == .auto else { return }
         switch stallTracker.bufferingStarted(at: .now) {
         case .ignored:
@@ -275,15 +363,36 @@ final class MacPlexPlayback: ObservableObject {
         reload(quality: .auto, plan: .transcode(step))
     }
 
-    /// A direct-play file that never starts gets one retry as a transcode, as on tvOS.
-    private func fallBackToTranscode() {
-        guard !hasPlayed, !didFallBack, request.plan == .original, !request.isLocal, !request.isStacked else { return }
+    /// Where a failed stream resumes: the last playhead it reached, or the start it never left.
+    private var resumeAfterFailure: TimeInterval? {
+        playbackStart.streamHasPlayed ? (lastPlayhead > 0 ? lastPlayhead : nil) : request.startTime ?? 0
+    }
+
+    /// The file failing, at start or after it played, gets one retry as a transcode, as on tvOS.
+    /// The step follows the quality setting; Original takes the top step, since a plan always has one.
+    @discardableResult
+    private func fallBackToTranscode() -> QualityStep? {
+        guard RouteFallback.transcodesAfterOriginalFailure(
+            plan: request.plan, hasSwitched: didFallBack, isLocal: request.isLocal, isStacked: request.isStacked) else { return nil }
         didFallBack = true
-        let kbps = request.quality == .auto
-            ? QualityDecision.capKbps(setting: .auto, measuredKbps: request.measuredKbps, isRelay: false) ?? 8000
-            : 8000
-        reload(quality: request.quality, plan: .transcode(QualityDecision.highestStep(atMost: kbps)),
-               at: request.startTime ?? 0)
+        let step = QualityDecision.fallbackStep(setting: request.quality, measuredKbps: request.measuredKbps)
+            ?? QualityStep.ladder[0]
+        reload(quality: request.quality, plan: .transcode(step), at: resumeAfterFailure, isFallback: true)
+        return step
+    }
+
+    /// A transcode quality chose (Auto's step, the menu) that fails, at start or mid-play, gives way to the file
+    /// at the playhead, and Auto steps down no more for this item, as on tvOS. A relay has no file route.
+    @discardableResult
+    private func fallBackToOriginal(at time: TimeInterval? = nil) -> Bool {
+        guard !request.isLocal, !request.isStacked,
+              RouteFallback.playsOriginalAfterTranscodeFailure(
+                plan: request.plan, hasSwitched: didFallBack, isRelay: PlexRelay.isRelayURL(request.serverURL))
+        else { return false }
+        didFallBack = true
+        stallTracker.stopStepping()
+        reload(quality: request.quality, plan: .original, at: time, isFallback: true)
+        return true
     }
 
     // MARK: - Tracks
@@ -406,6 +515,20 @@ final class MacPlexPlayback: ObservableObject {
 
     private var plexStreams: [PlexStream] { request.item.Media?.first?.Part?.first?.Stream ?? [] }
 
+    /// The audio a direct-play load opens on: the pick carried in, else a new item's starting
+    /// pick. Otherwise the engine switches to it once it lists its tracks, which rebuilds the
+    /// load before its display handshake ends and serves Dolby Vision as its HDR10 base (#627).
+    private var openingAudioStreamIndex: Int? {
+        guard !isTranscoding else { return nil }
+        let streams = plexStreams
+        if let carried = TrackIntentResolver.audioStreamIndex(ofPlexStream: pendingEngineAudio, in: streams) {
+            return carried
+        }
+        guard needsStartingTracks else { return nil }
+        return TrackIntentResolver.audioStreamIndex(
+            ofPlexStream: TrackIntentResolver.startingPlexSelection(streams: streams).audio, in: streams)
+    }
+
     // MARK: - Subtitle search
 
     /// Whether the Subtitles menu offers a search: the server's rights and providers decide.
@@ -437,10 +560,18 @@ final class MacPlexPlayback: ObservableObject {
         let audio = isTranscoding ? chosenAudioID : enginePicksAsPlexIDs().audio
         do {
             try await search.download(result)
-            guard let (next, id) = try await plex.requestWithNewSubtitle(previous, known: known, at: time),
-                  !Task.isCancelled else { return false }
+            guard canLoad else { return false }
+            guard let (next, id) = try await plex.requestWithNewSubtitle(previous, known: known, at: time) else { return false }
+            guard canLoad else {
+                await plex.discardPreparedPlayback(next, replacing: previous)
+                return false
+            }
             let picks = TrackPicks(audio: audio, subtitle: .track(id))
             if next.plan != .original { await plex.selectStream(picks, in: next) }
+            guard canLoad else {
+                await plex.discardPreparedPlayback(next, replacing: previous)
+                return false
+            }
             if let stream = next.item.Media?.first?.Part?.first?.Stream?.first(where: { $0.id == id }) {
                 TrackIntentStore.subtitleIntent = .afterPick(
                     MediaTrack(from: stream), replacing: TrackIntentStore.effectiveSubtitleIntent,
@@ -501,26 +632,21 @@ final class MacPlexPlayback: ObservableObject {
         player.selectSubtitleTrack(id: match)
     }
 
-    /// Direct play: Plex's per-item picks, else the saved intents, resolved on the engine's
-    /// tracks so its audio-description and commentary flags count.
+    /// Direct play: the starting audio the load opened on, mapped onto the engine's tracks
+    /// (`TrackIntentResolver.engineAudio`), then the saved subtitle intent.
     private func pickStartingTracks() {
         needsStartingTracks = false
         let streams = plexStreams
         let audio = mediaAudio
-        let chosenIndex = TrackIntentResolver.plexChosenAudioStreamID(
-            in: streams, hasAudioIntent: TrackIntentStore.audioIntent != nil
-        ).flatMap { id in streams.first { $0.id == id }?.index }
-        let audioTrack = audio.first { chosenIndex != nil && $0.streamIndex == chosenIndex }
-            ?? TrackIntentResolver.resolveAudio(intent: TrackIntentStore.effectiveAudioIntent, in: audio)
+        let openedIndex = TrackIntentResolver.audioStreamIndex(
+            ofPlexStream: TrackIntentResolver.startingPlexSelection(streams: streams).audio, in: streams)
+        let audioTrack = TrackIntentResolver.engineAudio(
+            opened: audio.first { openedIndex != nil && $0.streamIndex == openedIndex }, in: audio)
         if let audioTrack, audioTrack.id != player.currentAudioTrackId { player.selectAudioTrack(id: audioTrack.id) }
 
-        let intent = TrackIntentStore.effectiveSubtitleIntent
-        if let chosen = TrackIntentResolver.plexChosenSubtitleStreamID(in: streams, intent: intent) {
-            pendingEngineSubtitle = .track(chosen)
-            return
-        }
         let subtitle = TrackIntentResolver.resolveSubtitle(
-            intent: intent, in: mediaSubtitles, audioLanguage: audioTrack?.languageCode ?? audioTrack?.language)
+            intent: TrackIntentStore.effectiveSubtitleIntent, in: mediaSubtitles,
+            audioLanguage: audioTrack?.languageCode ?? audioTrack?.language)
         if subtitle?.id != player.currentSubtitleTrackId { player.selectSubtitleTrack(id: subtitle?.id) }
     }
 
@@ -567,55 +693,113 @@ final class MacPlexPlayback: ObservableObject {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.stallTracker.noteSeekOrLoad(at: .now) }
             .store(in: &cancellables)
+
+        player.$isStarting.combineLatest(player.$pendingSeekTarget)
+            .removeDuplicates { $0.0 == $1.0 && $0.1 == $1.1 }
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] starting, target in
+                guard let self else { return }
+                let sought = self.playbackStart.seekCompleted(isSeeking: target != nil, isStarting: starting)
+                guard !starting, target == nil, self.playbackStart.itemHasPlayed else { return }
+                if let state = self.heartbeatState {
+                    self.report(state)
+                } else if sought, self.player.state == .playing {
+                    self.report("playing")
+                }
+            }
+            .store(in: &cancellables)
     }
 
     private func stateChanged(_ state: AetherPlayer.State) {
-        timeline.transportChanged(state == .playing ? .playing : state == .paused ? .paused : .other)
+        guard serverStopReason == nil, !ended else { return }
         switch state {
         case .playing:
-            hasPlayed = true
+            playbackStart.didPlay()
+            report("playing")
+        case .paused, .loading:
+            guard !reportedStopped, let timelineState = heartbeatState else {
+                timeline.transportChanged(.other)
+                return
+            }
+            report(timelineState)
         case .ended:
+            timeline.transportChanged(.other)
             finishItem(at: max(player.duration, player.currentTime))
             if isPlayingCinemaExtra {
                 advanceCinemaExtras()
-            } else {
+            } else if !WatchTogetherClient.shared.blocksLocalAdvance(self) {
+                // A guest waits on the last frame: the host decides what follows.
                 if upNextCountdown == nil { startUpNextCountdown() }
                 // Nothing next: return to the page instead of the engine's cleared (black) frame.
                 if nextEpisode == nil { onFinished?() }
             }
         case .failed:
-            if isPlayingCinemaExtra { advanceCinemaExtras() } else { fallBackToTranscode() }
+            timeline.transportChanged(.other)
+            if isPlayingCinemaExtra {
+                advanceCinemaExtras()
+            } else {
+                fallBackToTranscode()
+                fallBackToOriginal(at: resumeAfterFailure)
+            }
         default:
-            break
+            timeline.transportChanged(.other)
         }
     }
 
+    private var heartbeatState: String? {
+        playbackStart.heartbeatState(isPaused: player.state == .paused, isLoading: player.state == .loading,
+                                     isStarting: player.isStarting, isSeeking: player.pendingSeekTarget != nil,
+                                     isStalled: player.isStalled)
+    }
+
     private func tick(_ time: TimeInterval) {
+        guard playbackStart.streamHasPlayed else { return }
+        if time > 0, player.state == .playing { lastPlayhead = time }
         // A load's clock reads 0 until it starts; an intro at 0 must not fire mid-reload.
         if !player.isStarting { evaluateAutoSkip(at: time) }
+        guard player.state == .playing, !player.isStalled else { return }
         timeline.tick(time)
         updateCountdownBeforeEnd()
     }
 
+    private func report(_ state: String) {
+        guard serverStopReason == nil, !ended, !switchingItem, playbackStart.itemHasPlayed, !isPlayingCinemaExtra else { return }
+        switch state {
+        case "playing": timeline.transportChanged(.playing)
+        case "paused": timeline.transportChanged(.paused, hasStarted: playbackStart.itemHasPlayed)
+        case "buffering": timeline.transportChanged(.buffering, hasStarted: playbackStart.itemHasPlayed)
+        default: timeline.transportChanged(.other)
+        }
+    }
+
     /// The server stopped this stream: stop and show its reason, with nothing to retry.
     private func endForServerTermination(_ reason: String) {
+        timeline.close()
         countdownTask?.cancel()
+        reloadTask?.cancel()
+        nextTask?.cancel()
+        nextLookupTask?.cancel()
+        longStallTask?.cancel()
         upNextCountdown = nil
-        player.stop()
         serverStopReason = reason
+        player.stop()
     }
 
     /// Stopped, then a scrobble when the viewer got past the watched ceiling.
     @discardableResult
     private func finishItem(at time: TimeInterval) -> Task<Void, Never>? {
-        guard !isPlayingCinemaExtra, let stopped = timeline.stop(at: time) else { return nil }
+        guard !isPlayingCinemaExtra else { return nil }
+        guard !reportedStopped, playbackStart.itemHasPlayed else { return playbackReports.tail }
         let request = request
         let plex = plex
+        let time = reportPosition.resolve(time, isLoading: player.state == .loading,
+                                          isStarting: player.isStarting, hasStarted: playbackStart.streamHasPlayed)
         let runtime = player.duration > 0 ? player.duration : request.item.durationSeconds
         let watched = (WatchProgressPolicy.progress(offsetSeconds: time, runtimeSeconds: runtime) ?? 0)
             >= WatchProgressPolicy.completionThreshold
-        return Task {
-            await stopped.value
+        guard timeline.stop(at: time) != nil else { return playbackReports.tail }
+        return playbackReports.enqueue {
             if watched { await plex.markWatched(request) }
         }
     }
@@ -638,6 +822,8 @@ final class MacPlexPlayback: ObservableObject {
     func skip(_ marker: PlexMarker) {
         skippedMarkerIDs.insert(marker.stableID)
         objectWillChange.send()
+        // In a room the skip goes to everyone.
+        guard !WatchTogetherClient.shared.requestSeek(to: marker.end, from: self) else { return }
         Task { await player.seek(to: marker.end, exact: true) }
     }
 
@@ -660,6 +846,8 @@ final class MacPlexPlayback: ObservableObject {
 
     func seekToChapter(_ chapter: PlexChapter) {
         guard let start = chapter.startTimeOffset else { return }
+        // In a room the seek goes to everyone.
+        guard !WatchTogetherClient.shared.requestSeek(to: TimeInterval(start) / 1000, from: self) else { return }
         Task { await player.seek(to: TimeInterval(start) / 1000, exact: true) }
     }
 
@@ -740,13 +928,14 @@ final class MacPlexPlayback: ObservableObject {
     }
 
     func playNext() {
-        guard let next = nextEpisode else { return }
+        guard let next = nextEpisode, !WatchTogetherClient.shared.blocksLocalAdvance(self) else { return }
         switchItem(to: next, queueIndex: queue.map { $0.index + 1 })
     }
 
     /// The Playlist pane's pick, by position: a title can be in the list twice.
     func playEntry(at index: Int) {
-        guard let queue, queue.entries.indices.contains(index), index != queue.index else { return }
+        guard let queue, queue.entries.indices.contains(index), index != queue.index,
+              !WatchTogetherClient.shared.blocksLocalAdvance(self) else { return }
         switchItem(to: queue.entries[index], queueIndex: index)
     }
 
@@ -756,21 +945,27 @@ final class MacPlexPlayback: ObservableObject {
         episodesInARow = autoplayed ? episodesInARow + 1 : 1
         countdownTask?.cancel()
         upNextCountdown = nil
+        timeline.transportChanged(.other)
         finishItem(at: player.currentTime)
         nextTask?.cancel()
         reloadTask?.cancel()
         longStallTask?.cancel()
         let previous = request
+        switchingItem = true
         nextTask = Task { [weak self] in
             // Up Next keeps the player-menu pick, else decides Home or Away again; a fresh reading is reused.
             guard let self else { return }
+            // A cancelled switch leaves the flag to whatever replaced it.
+            defer { if !Task.isCancelled { self.switchingItem = false } }
             let nextRequest: PlexPlaybackRequest
             do {
-                if let featureVersion {
-                    nextRequest = try await plex.featurePlayback(for: next, version: featureVersion, previous: previous)
-                } else {
-                    nextRequest = try await plex.upNextPlayback(for: next, quality: sessionQuality, previous: previous)
-                }
+                guard let prepared = try await self.plex.preparePlayback(replacing: previous, while: { self.canLoad }, operation: {
+                    if let featureVersion {
+                        return try await self.plex.featurePlayback(for: next, version: featureVersion, previous: previous)
+                    }
+                    return try await self.plex.upNextPlayback(for: next, quality: self.sessionQuality, previous: previous)
+                }) else { return }
+                nextRequest = prepared
             } catch {
                 guard featureVersion != nil, !Task.isCancelled, !ended else { return }
                 cinemaFeature = nil
@@ -780,7 +975,11 @@ final class MacPlexPlayback: ObservableObject {
             guard !Task.isCancelled else { return }
             if featureVersion != nil { cinemaFeature = nil }
             let plex = plex
-            Task { await plex.stopTranscode(previous) }
+            let pendingReports = playbackReports.tail
+            Task {
+                await pendingReports?.value
+                await plex.stopTranscode(previous)
+            }
             guard !ended else { return }
             request = nextRequest
             if let queueIndex { queue?.jump(to: queueIndex) }
@@ -792,8 +991,11 @@ final class MacPlexPlayback: ObservableObject {
             upNextDismissed = false
             skippedMarkerIDs = []
             serverStopReason = nil
+            serverRefusal = nil
             onItemChange?()
             lookUpNextEpisode()
+            WatchTogetherClient.shared.itemChanged(self)
+            switchingItem = false
             await load(startsItem: true)
         }
     }

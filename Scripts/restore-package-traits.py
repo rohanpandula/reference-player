@@ -12,7 +12,8 @@ import sys
 
 PATH = "Rivulet.xcodeproj/project.pbxproj"
 REF = re.compile(r'(\t\t(\w+) /\* XCRemoteSwiftPackageReference "([^"]+)" \*/ = \{\n.*?)(\n\t\t\};)', re.S)
-TRAITS = re.compile(r'\n\t\t\ttraits = \(\n.*?\n\t\t\t\);', re.S)
+# An empty list counts: it switches a package's default traits off (FluidAudio).
+TRAITS = re.compile(r'\n\t\t\ttraits = \((?:\n.*?)?\n\t\t\t\);', re.S)
 
 committed = subprocess.run(["git", "show", f"HEAD:{PATH}"], check=True,
                            capture_output=True, text=True).stdout
@@ -35,4 +36,6 @@ missing = [name for ref, (name, _) in wanted.items() if ref not in found]
 if missing:
     sys.exit(f"Package traits missing for: {', '.join(missing)}")
 for name, block in wanted.values():
-    print(name, "traits:", ", ".join(re.findall(r"\t\t\t\t(\w+),", block)))
+    traits = re.findall(r"\t\t\t\t(\w+),", block)
+    print(name, "traits:", ", ".join(traits))
+    # Reference Player: upstream stops here when the self-build traits are committed. This fork commits them.

@@ -19,6 +19,7 @@ struct HomeRowEntry: Identifiable {
         case continueWatching
         case shelf(hiddenID: String)
         case favorites(MediaLibrary.LibraryKind)
+        case favoriteChannels
         case playlist(HomePlaylistPins.Pin)
     }
 
@@ -45,6 +46,13 @@ extension BrowseStore {
                 self?.reloadPersonalRows()
             }
             .store(in: &cancellables)
+        // Favorite Albums waits on the music libraries, which load apart from Home.
+        MusicLibraries.shared.$libraries.dropFirst().removeDuplicates()
+            .sink { [weak self] _ in
+                self?.homeSettingsRevision += 1
+                self?.reloadPersonalRows()
+            }
+            .store(in: &cancellables)
     }
 
     /// Refetches the favorites and playlists rows. A failed row keeps its last items.
@@ -53,18 +61,12 @@ extension BrowseStore {
         let (selected, secondary) = providersInPlay
         let providers = (selected.map { [$0] } ?? []) + secondary
         let shown = Set(providers.map(\.id))
-        // The selected server's pinned libraries, and every library of the others, less the hidden ones.
-        let candidates = libraries.compactMap { library -> (provider: any MediaProvider, library: MediaLibrary, key: String)? in
-            guard let provider = providers.first(where: { $0.id == library.providerID }),
-                  provider.id != selected?.id || library.isPinnedToHome,
-                  isSidebarLibraryShown(library) else { return nil }
-            return (provider, library, library.id)
-        }
+        let candidates = personalCandidates(providers: providers)
         let kinds = PersonalRows.wantedKinds
         let favorites = PersonalRows.requests(libraries: candidates, kinds: kinds)
         let pins = PersonalRows.wantedPins.filter { shown.contains($0.providerID) }
 
-        let kept = PersonalRows.keeping(personalRows, kinds: kinds, pins: pins)
+        let kept = PersonalRows.keeping(personalRows, kinds: kinds, pins: pins, accountFor: { registry.provider(for: $0)?.accountID })
         if kept != personalRows { personalRows = kept }
         guard !favorites.isEmpty || !pins.isEmpty else { return }
 
@@ -81,12 +83,33 @@ extension BrowseStore {
         }
     }
 
+    /// Libraries pinned to Home, less the ones hidden from the sidebar, plus the music libraries
+    /// (`MusicLibraries`) that Favorite Albums reads: they never reach `libraries`, which feeds Home's shelves.
+    private func personalCandidates(providers: [any MediaProvider]) -> [(provider: any MediaProvider, library: MediaLibrary, key: String)] {
+        (libraries + MusicLibraries.shared.libraries).compactMap { library in
+            guard let provider = providers.first(where: { $0.id == library.providerID }),
+                  library.isPinnedToHome,
+                  isSidebarLibraryShown(library) else { return nil }
+            return (provider, library, library.id)
+        }
+    }
+
+    /// Whether a signed-in server has a shown music library to take favorite albums from, so Settings offers the row.
+    var offersAlbumFavorites: Bool {
+        let (selected, secondary) = providersInPlay
+        return !PersonalRows.requests(libraries: personalCandidates(providers: (selected.map { [$0] } ?? []) + secondary),
+                                      kinds: [.music]).isEmpty
+    }
+
     // MARK: - Home's rows
 
     /// The identifier a shelf is hidden by: the selected Plex server's rows drop their provider prefix, as on tvOS.
     private func hiddenID(of hub: MediaHub) -> String {
         HomeRowSettings.identifier(ofShelf: hub.id, selectedProviderID: registry.plexProvider?.id)
     }
+
+    /// A shelf switched off in Settings > Home > Rows.
+    func isHomeRowHidden(_ hub: MediaHub) -> Bool { HomeRowSettings.isHidden(hiddenID(of: hub)) }
 
     private var continueWatchingIDs: [String] {
         HomeRowSettings.continueWatchingIdentifiers(
@@ -108,6 +131,11 @@ extension BrowseStore {
         if let cw = continueWatchingHub, isContinueWatchingShown { rows.append((HomeRowOrder.continueWatchingKey, cw)) }
         for hub in shelves where !HomeRowSettings.isHidden(hiddenID(of: hub)) { rows.append((hiddenID(of: hub), hub)) }
         for row in PersonalRows.homeRows(personalRows) { rows.append((row.identifier, personalHub(row))) }
+        if FavoriteChannelsRow.isShown {
+            // A place holder: each app draws the cards from `LiveTVDataStore`, and nothing while there are none.
+            rows.append((FavoriteChannelsRow.identifier, MediaHub(id: FavoriteChannelsRow.identifier, providerID: "",
+                                                                  title: FavoriteChannelsRow.title, style: .shelf, items: [])))
+        }
         return HomeRowOrder.arrange(rows, key: \.key).map(\.hub)
     }
 
@@ -126,10 +154,14 @@ extension BrowseStore {
                                            kind: .shelf(hiddenID: id), isOn: !HomeRowSettings.isHidden(id)))
         }
         if offersFavorites {
-            for kind in PersonalRows.favoriteKinds {
+            for kind in PersonalRows.favoriteKinds where kind != .music || offersAlbumFavorites {
                 entries.append(HomeRowEntry(id: PersonalRows.favoritesIdentifier(kind), title: PersonalRows.favoritesTitle(kind),
                                                kind: .favorites(kind), isOn: PersonalRows.showsFavorites(kind)))
             }
+        }
+        if LiveTVDataStore.shared.offersHomeFavorites {
+            entries.append(HomeRowEntry(id: FavoriteChannelsRow.identifier, title: FavoriteChannelsRow.title,
+                                        kind: .favoriteChannels, isOn: FavoriteChannelsRow.isShown))
         }
         for pin in playlistEntries {
             let id = PersonalRows.playlistRowID(providerID: pin.providerID, playlistID: pin.playlistID)
@@ -162,6 +194,7 @@ extension BrowseStore {
         case .continueWatching: continueWatchingIDs.forEach { HomeRowSettings.setHidden(!shown, for: $0) }
         case .shelf(let id): HomeRowSettings.setHidden(!shown, for: id)
         case .favorites(let kind): PersonalRows.setShowsFavorites(shown, kind)
+        case .favoriteChannels: FavoriteChannelsRow.setShown(shown)
         case .playlist(let pin):
             if shown { HomePlaylistPins.pin(pin) } else { HomePlaylistPins.unpin(MediaItemRef(providerID: pin.providerID, itemID: pin.playlistID)) }
         }
@@ -173,6 +206,7 @@ extension BrowseStore {
         HomeRowSettings.showAll()
         HomeRowOrder.reset()
         PersonalRows.favoriteKinds.forEach { PersonalRows.setShowsFavorites(false, $0) }
+        FavoriteChannelsRow.setShown(false)
         HomePlaylistPins.removeAll()
     }
 }

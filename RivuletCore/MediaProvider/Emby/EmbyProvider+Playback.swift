@@ -19,7 +19,18 @@ extension EmbyProvider {
     /// The item's own `Chapters` (the source's copy is missing on 4.8). Empty is normal.
     func playbackExtras(for itemRef: MediaItemRef, sourceID: String?) async -> PlaybackExtras {
         guard let item: EmbyItem = try? await client.get("\(itemsPath)/\(itemRef.itemID)") else { return PlaybackExtras() }
-        return PlaybackExtras(markers: EmbyMediaMapper.markers(item.chapters ?? [], runtime: EmbyTicks.seconds(item.runTimeTicks)))
+        let markers = EmbyMediaMapper.markers(item.chapters ?? [], runtime: EmbyTicks.seconds(item.runTimeTicks))
+        guard item.type == "Episode" else { return PlaybackExtras(markers: markers) }
+        return PlaybackExtras(markers: await ProviderIntroDB.filling(markers, episode: { await self.introDBKey(for: item) }))
+    }
+
+    /// The episode's key for IntroDB: its series' IMDb id, season and number.
+    private func introDBKey(for episode: EmbyItem) async -> ProviderIntroDB.EpisodeKey? {
+        guard let seriesID = episode.seriesId, let season = episode.parentIndexNumber, let number = episode.indexNumber,
+              let series: EmbyItem = try? await client.get("\(itemsPath)/\(seriesID.value)"),
+              let imdb = ProviderIntroDB.imdbID(in: series.providerIds) else { return nil }
+        return ProviderIntroDB.EpisodeKey(seriesIMDbID: imdb, season: season, episode: number,
+                                          duration: EmbyTicks.seconds(episode.runTimeTicks))
     }
 
     // MARK: - Streams
@@ -88,7 +99,9 @@ extension EmbyProvider {
             )
         )
         // A bad `MediaSourceId` is a 200 with no sources and `ErrorCode: NoCompatibleStream`.
-        guard !(response.mediaSources ?? []).isEmpty else { throw MediaProviderError.notPlayable }
+        guard !(response.mediaSources ?? []).isEmpty else {
+            throw ServerRefusal(playbackErrorCode: response.errorCode) ?? MediaProviderError.notPlayable
+        }
         return response
     }
 
@@ -139,6 +152,7 @@ struct EmbyProgressReporter: ProgressReporter {
     let playSessionID: String?
     /// Set for an hls transcode: the device its encode runs under, so `stopped` can end it.
     let transcodeDeviceID: String?
+    var reportTimeout = PlaybackReportTimeout.duration
 
     private func report(_ position: TimeInterval, paused: Bool) -> EmbyPlaybackReport? {
         guard let playSessionID else { return nil }
@@ -154,8 +168,9 @@ struct EmbyProgressReporter: ProgressReporter {
         try? await client.post(path, body: body)
     }
 
-    func start(position: TimeInterval) async {
-        await send("Sessions/Playing", position, paused: false)
+    func start(position: TimeInterval) async throws {
+        guard let body = report(position, paused: false) else { return }
+        try await client.post("Sessions/Playing", body: body)
     }
 
     func progress(position: TimeInterval) async {
@@ -167,13 +182,19 @@ struct EmbyProgressReporter: ProgressReporter {
     }
 
     func stopped(at position: TimeInterval) async {
-        await send("Sessions/Playing/Stopped", position, paused: false)
+        if let body = report(position, paused: false) {
+            await PlaybackReportTimeout.cleanup(for: reportTimeout) {
+                try await client.post("Sessions/Playing/Stopped", body: body)
+            }
+        }
         // The server reaps an idle encode after minutes; this frees it now. Both parameters are
         // needed: with either missing it answers 204 and stops nothing.
         guard let transcodeDeviceID, let playSessionID else { return }
-        try? await client.delete("Videos/ActiveEncodings", query: [
-            URLQueryItem(name: "DeviceId", value: transcodeDeviceID),
-            URLQueryItem(name: "PlaySessionId", value: playSessionID)
-        ])
+        await PlaybackReportTimeout.cleanup {
+            try await client.delete("Videos/ActiveEncodings", query: [
+                URLQueryItem(name: "DeviceId", value: transcodeDeviceID),
+                URLQueryItem(name: "PlaySessionId", value: playSessionID)
+            ])
+        }
     }
 }

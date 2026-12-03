@@ -47,7 +47,8 @@ This is a goal for the fork. It is not a claim that the fork has reached the goa
 ## What it adds
 
 The settings below are in the Apple TV app only. The iPhone, iPad and Mac apps build from the same
-tree. They also refuse upstream's hosted services, but they have none of these settings.
+tree. They also refuse upstream's hosted services. Their Dolby Vision setting has no Dual Layer
+choice, and they have none of the other settings.
 
 ![Settings > Playback on Apple TV, with Dolby Vision FEL and Height Speakers under Home Theater](images/playback-settings.jpg)
 
@@ -56,7 +57,8 @@ tree. They also refuse upstream's hosted services, but they have none of these s
 A Profile 7 title can have a full enhancement layer (FEL). For such a title, the playback engine can
 decode the base layer and the enhancement layer and compose them itself. This is the engine's
 dual-layer route. Without this route, the player drops the enhancement layer. Settings > Playback >
-Dolby Vision FEL controls the route. The default is On.
+Dolby Vision controls the route. The setting is upstream's. This fork changes only the default: the
+default here is Dual Layer. The other choices are FEL Curves, Standard and HDR10.
 
 Limits:
 
@@ -90,8 +92,8 @@ that layout, and the app sends lossless PCM over HDMI. The default is Off.
 Limits:
 
 - You need tvOS 26 or later and a 48 kHz track: TrueHD, or DTS-HD Master Audio for DTS:X.
-- DTS:X heights render only into 7.1.4 or 9.1.6. With a smaller layout, a DTS:X track plays its
-  ordinary channels.
+- DTS:X heights render only into 7.1.4 or 9.1.6. With a smaller layout, the engine renders a DTS:X
+  track into 7.1.4. Your receiver then maps 7.1.4 to your speakers.
 - The app sends fixed channels. It does not send the original bitstream or movable objects. As a
   result, your receiver does not use its own Atmos or DTS:X decoder.
 - No test has shown that the rendering matches a receiver's.

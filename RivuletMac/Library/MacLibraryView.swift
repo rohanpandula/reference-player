@@ -90,7 +90,7 @@ private struct MacLibraryRecommendedView: View {
         }
     }
 
-    private func reload() async {
+    private func reload(retriesCancellation: Bool = true) async {
         isLoading = true
         defer { isLoading = false }
         do {
@@ -98,7 +98,11 @@ private struct MacLibraryRecommendedView: View {
             rows = try await HomeFeed.libraryRows(provider, library)
             error = nil
             loadedRevision = browse.watchStateRevision
-        } catch let error where isCancellationError(error) {
+        } catch let error where isCancellationError(error) && Task.isCancelled {
+            // This task was cancelled: its replacement or reappearance loads again.
+        } catch let error where isCancellationError(error) && retriesCancellation {
+            // The request was cancelled under a live task (#701): ask once more.
+            await reload(retriesCancellation: false)
         } catch {
             self.error = error.localizedDescription
         }
@@ -122,25 +126,19 @@ private struct MacLibraryBrowseView: View {
     @State private var isFetchingFirstPage = false
 
     private static let pageSize = 90
-    private static let sorts: [(LibrarySortOption, String)] = [
-        (.titleAsc, String(localized: "Title")),
-        (.addedAtDesc, String(localized: "Date Added")),
-        (.releaseDateDesc, String(localized: "Release Date")),
-        (.ratingDesc, String(localized: "Rating"))
-    ]
 
     init(library: MediaLibrary) {
         self.library = library
         _sortRaw = AppStorage(wrappedValue: LibrarySortOption.titleAsc.rawValue, "macLibrarySort.\(library.settingKey)")
+        _filter = State(initialValue: .remembered(library.settingKey))
     }
 
-    /// All sorts on Plex, else what the server can apply.
-    private var sorts: [(LibrarySortOption, String)] {
+    /// The provider's sorts, as on tvOS.
+    private var sorts: [LibrarySortOption] {
         let provider = browse.provider(for: library.providerID)
-        let offered = IOSLibrarySorts.menu(
+        return IOSLibrarySorts.menu(
             offered: provider?.sortOptions(for: library.kind) ?? LibrarySortOption.expressible(for: library.kind),
             isPlex: provider?.kind == .plex)
-        return Self.sorts.filter { offered.contains($0.0) }
     }
 
     private var sort: LibrarySortOption { LibrarySortOption(rawValue: sortRaw) ?? .titleAsc }
@@ -185,7 +183,7 @@ private struct MacLibraryBrowseView: View {
             ToolbarItem {
                 Menu {
                     Picker("Sort By", selection: $sortRaw) {
-                        ForEach(sorts, id: \.0) { Text($0.1).tag($0.0.rawValue) }
+                        ForEach(sorts, id: \.self) { Text($0.displayName).tag($0.rawValue) }
                     }
                     .pickerStyle(.inline)
                 } label: {
@@ -220,13 +218,16 @@ private struct MacLibraryBrowseView: View {
             }
         }
         .macPageRefresh { Task { await refetchLoaded() } }
+        .onChange(of: filter.unwatchedOnly) { _, on in
+            UserDefaults.standard.set(on, forKey: LibraryFilter.unwatchedOnlyKey(library.settingKey))
+        }
         .task(id: library.id) {
             guard offersGenreAndDecade, let provider = browse.provider(for: library.providerID) else { return }
             filterOptions = (try? await provider.filterOptions(in: library)) ?? LibraryFilterOptions()
         }
         .task(id: "\(queryKey)|\(browse.watchStateRevision)") {
-            // Nothing claimed and nothing shown: a first page that was cancelled when the view left.
-            if loadedQuery != queryKey || (slots.slots.isEmpty && slots.claimedPages.isEmpty) {
+            // Nothing shown: a first page cancelled when the view left, which may still hold its claim.
+            if loadedQuery != queryKey || slots.slots.isEmpty {
                 await restart()
             } else if loadedRevision != browse.watchStateRevision {
                 await refetchLoaded()

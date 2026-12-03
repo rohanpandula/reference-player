@@ -9,36 +9,36 @@ enum IOSLibrarySelection: Hashable {
     case downloads
     case favorites
     case library(MediaLibrary)
+    case music(MediaLibrary)
     case playlists(providerID: String)
 }
 
 /// Library tab: the list as a split view's sidebar, so a regular-width iPhone (iPhone Duo
-/// open, Plus and Max in landscape) shows it beside the library. Compact collapses to a stack.
+/// open, Plus and Max in landscape) shows it beside the library. Compact collapses to a stack,
+/// and under iPad's top tab bar it is one stack, the list a menu on the bar's Library (`IOSLibraryMenu`).
 struct IOSPlexLibrarySplitView: View {
     @Binding var selection: IOSLibrarySelection?
     @Binding var column: NavigationSplitViewColumn
     @Binding var path: NavigationPath
     @EnvironmentObject private var browse: BrowseStore
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.tabBarPlacement) private var tabBarPlacement
+    @ObservedObject private var musicStore = MusicLibraries.shared
+    /// Music libraries Settings > Library has not hidden.
+    private var musicLibraries: [MediaLibrary] { browse.shownMusic(musicStore.libraries) }
 
     var body: some View {
-        NavigationSplitView(preferredCompactColumn: $column) {
-            // A pick in the list starts the detail column over. A selection set from outside
-            // (the sidebar's library tab folding in at compact width) keeps its pushed pages.
-            IOSPlexLibrariesView(selection: Binding(get: { selection }, set: { picked in
-                if picked != selection { path = NavigationPath() }
-                selection = picked
-            }))
-        } detail: {
-            NavigationStack(path: $path) {
-                // A new selection is a new page: library grids keep their items in view state.
-                detail.id(selection).iosPlexDestinations()
-            }
+        Group {
+            // iPad's top tab bar shares its row only with a stack's bar, as on Home. A split view
+            // is set below it, its bar in a row of its own and the hero short of the top edge.
+            if tabBarPlacement == .topBar { topBarStack } else { splitView }
         }
-        // Side by side, the detail column is never left empty.
-        .onChange(of: [sizeClass == .regular, browse.shownLibraries.isEmpty], initial: true) {
-            if sizeClass == .regular, selection == nil, let first = browse.shownLibraries.first {
-                selection = .library(first)
+        // Side by side, or under the top bar, the page is never left empty: a library
+        // hidden or gone clears the selection, and the first one takes its place.
+        .onChange(of: [sizeClass == .regular, browse.shownLibraries.isEmpty, musicLibraries.isEmpty, selection == nil], initial: true) {
+            if sizeClass == .regular, selection == nil,
+               let first = browse.shownLibraries.first.map(IOSLibrarySelection.library) ?? musicLibraries.first.map(IOSLibrarySelection.music) {
+                selection = first
             }
         }
         // Narrowed with a library beside the list: it stays in front, the list one step back.
@@ -47,14 +47,131 @@ struct IOSPlexLibrarySplitView: View {
         }
     }
 
+    private var splitView: some View {
+        NavigationSplitView(preferredCompactColumn: $column) {
+            IOSPlexLibrariesView(selection: pick)
+        } detail: {
+            NavigationStack(path: $path) {
+                detail(topBar: false).iosPlexDestinations()
+            }
+            // A new selection is a new page: library grids keep their items in view state. The id sits on
+            // the stack, not its root: swapping the root on a reopen cancelled the new page's loads (#701).
+            .id(selection)
+        }
+    }
+
+    /// The list has no column here: the top bar's Library opens it as a menu.
+    private var topBarStack: some View {
+        NavigationStack(path: $path) {
+            detail(topBar: true).iosPlexDestinations()
+        }
+        .id(selection)
+    }
+
+    /// A pick in the list starts the detail over. A selection set from outside
+    /// (the sidebar's library tab folding in at compact width) keeps its pushed pages.
+    private var pick: Binding<IOSLibrarySelection?> {
+        Binding(get: { selection }, set: { picked in
+            if picked != selection { path = NavigationPath() }
+            selection = picked
+        })
+    }
+
+    /// Under the top bar the page is the tab's root, so it carries the avatar as Home's does.
     @ViewBuilder
-    private var detail: some View {
+    private func detail(topBar: Bool) -> some View {
         switch selection {
-        case .downloads: IOSDownloadsView()
-        case .favorites: IOSFavoritesView()
-        case .library(let library): IOSLibraryPage(library: library)
-        case .playlists(let providerID): IOSPlexPlaylistsView(providerID: providerID)
+        case .downloads: IOSDownloadsView(showsAccount: topBar)
+        case .favorites: IOSFavoritesView(showsAccount: topBar)
+        case .library(let library): IOSLibraryPage(library: library, showsAccount: topBar)
+        case .music(let library): IOSMusicLibraryPage(library: library, showsAccount: topBar)
+        case .playlists(let providerID): IOSPlexPlaylistsView(providerID: providerID, showsAccount: topBar)
+        case nil where topBar:
+            // No list beside it to say why nothing is open: sign in, loading, or what failed.
+            ScrollView { IOSLibrariesStatus().containerRelativeFrame([.horizontal, .vertical]) }
+                .refreshable { await browse.refresh() }
+                .navigationTitle("Library")
+                .toolbar { IOSAccountToolbarItem() }
         case nil: ContentUnavailableView("Choose a Library", systemImage: "rectangle.stack")
+        }
+    }
+}
+
+/// The Library tab's list as a menu, hung from iPad's top tab bar: Downloads, then each
+/// server's libraries and playlists, the open one checked.
+struct IOSLibraryMenu: View {
+    let selection: IOSLibrarySelection?
+    let pick: (IOSLibrarySelection) -> Void
+    @EnvironmentObject private var browse: BrowseStore
+    @AppStorage(IOSLibrarySettingsView.showPlaylistsKey) private var showPlaylists = true
+    @AppStorage("showFavoritesTab") private var showFavorites = false
+    @ObservedObject private var musicStore = MusicLibraries.shared
+    /// Music libraries Settings > Library has not hidden.
+    private var musicLibraries: [MediaLibrary] { browse.shownMusic(musicStore.libraries) }
+
+    var body: some View {
+        // As tall as its rows, scrolling only once they outgrow the screen.
+        ViewThatFits(in: .vertical) {
+            rows
+            ScrollView { rows }
+        }
+    }
+
+    private var rows: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            row(Text("Downloads"), icon: "arrow.down.circle", .downloads)
+            if showFavorites, browse.offersFavorites {
+                row(Text("Favorites"), icon: "heart", .favorites)
+            }
+            ForEach(browse.libraryGroups(music: musicLibraries), id: \.id) { group in
+                Divider().padding(.vertical, 6)
+                if let name = group.name {
+                    Text(name).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                        .padding(.horizontal, 16).padding(.vertical, 4)
+                        .accessibilityAddTraits(.isHeader)
+                }
+                ForEach(group.libraries) { library in
+                    row(Text(verbatim: library.title), icon: library.iosIcon, .library(library))
+                }
+                ForEach(group.music) { library in
+                    row(Text(verbatim: library.title), icon: "music.note", .music(library))
+                }
+                if showPlaylists, !browse.playlists(providerID: group.providerID).isEmpty {
+                    row(Text("Playlists"), icon: "list.and.film", .playlists(providerID: group.providerID))
+                }
+            }
+        }
+        .padding(.vertical, 8)
+        // As wide as the longest name, every row that wide.
+        .frame(minWidth: 250)
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private func row(_ title: Text, icon: String, _ value: IOSLibrarySelection) -> some View {
+        Button { pick(value) } label: {
+            HStack(spacing: 12) {
+                Image(systemName: icon).frame(width: 24).accessibilityHidden(true)
+                title.lineLimit(1)
+                Spacer(minLength: 16)
+                if value == selection { Image(systemName: "checkmark").fontWeight(.semibold).accessibilityHidden(true) }
+            }
+            .padding(.horizontal, 16)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(value == selection ? .isSelected : [])
+    }
+}
+
+private extension BrowseStore {
+    /// The shown libraries, one group per server, named once there are several. A server with only
+    /// music still has its group; music follows the video libraries.
+    func libraryGroups(music: [MediaLibrary]) -> [(id: String, providerID: String, name: String?, libraries: [MediaLibrary], music: [MediaLibrary])] {
+        let ids = (shownLibraries + music).reduce(into: [String]()) { if !$0.contains($1.providerID) { $0.append($1.providerID) } }
+        return ids.map { id in
+            (id, id, ids.count > 1 ? labels.badge(providerID: id) : nil,
+             shownLibraries.filter { $0.providerID == id }, music.filter { $0.providerID == id })
         }
     }
 }
@@ -67,6 +184,9 @@ struct IOSPlexLibrariesView: View {
     @EnvironmentObject private var downloads: IOSDownloadCenter
     @AppStorage(IOSLibrarySettingsView.showPlaylistsKey) private var showPlaylists = true
     @AppStorage("showFavoritesTab") private var showFavorites = false
+    @ObservedObject private var musicStore = MusicLibraries.shared
+    /// Music libraries Settings > Library has not hidden.
+    private var musicLibraries: [MediaLibrary] { browse.shownMusic(musicStore.libraries) }
 
     var body: some View {
         Group {
@@ -87,15 +207,20 @@ struct IOSPlexLibrariesView: View {
                     }
                     if !browse.hasServers {
                         IOSPlexConnectView().listRowBackground(Color.clear)
-                    } else if videoLibraries.isEmpty {
-                        status.frame(maxWidth: .infinity).listRowBackground(Color.clear)
+                    } else if videoLibraries.isEmpty, musicLibraries.isEmpty {
+                        IOSLibrariesStatus().frame(maxWidth: .infinity).listRowBackground(Color.clear)
                     } else {
                         // One section per server, under its name once there are several.
-                        ForEach(serverGroups, id: \.id) { group in
+                        ForEach(browse.libraryGroups(music: musicLibraries), id: \.id) { group in
                             Section(group.name ?? "") {
                                 ForEach(group.libraries) { library in
                                     NavigationLink(value: IOSLibrarySelection.library(library)) {
                                         Label(library.title, systemImage: library.iosIcon)
+                                    }
+                                }
+                                ForEach(group.music) { library in
+                                    NavigationLink(value: IOSLibrarySelection.music(library)) {
+                                        Label(library.title, systemImage: "music.note")
                                     }
                                 }
                                 if showPlaylists, !browse.playlists(providerID: group.providerID).isEmpty {
@@ -123,23 +248,26 @@ struct IOSPlexLibrariesView: View {
     }
 
     private var videoLibraries: [MediaLibrary] { browse.shownLibraries }
+}
 
-    /// One section per server, under its name once there are several.
-    private var serverGroups: [(id: String, providerID: String, name: String?, libraries: [MediaLibrary])] {
-        let ids = videoLibraries.reduce(into: [String]()) { if !$0.contains($1.providerID) { $0.append($1.providerID) } }
-        return ids.map { id in
-            (id, id, ids.count > 1 ? browse.labels.badge(providerID: id) : nil, videoLibraries.filter { $0.providerID == id })
-        }
-    }
+/// Why the Library tab has no library to open: signed out, still loading, or a failed load.
+struct IOSLibrariesStatus: View {
+    @EnvironmentObject private var browse: BrowseStore
+    @ObservedObject private var musicStore = MusicLibraries.shared
+    /// Music libraries Settings > Library has not hidden.
+    private var musicLibraries: [MediaLibrary] { browse.shownMusic(musicStore.libraries) }
 
-    @ViewBuilder
-    private var status: some View {
-        if browse.isLoadingContent {
+    var body: some View {
+        if !browse.hasServers {
+            IOSPlexConnectView()
+        } else if browse.isLoadingContent {
             ProgressView().padding()
         } else if let error = browse.contentError ?? browse.failedServers.first?.message {
             IOSPlexErrorView(title: "Couldn't Load Libraries", message: error) { await browse.refresh() }
-        } else {
+        } else if browse.shownLibraries.isEmpty, musicLibraries.isEmpty {
             ContentUnavailableView("No Libraries", systemImage: "film.stack")
+        } else {
+            ContentUnavailableView("Choose a Library", systemImage: "rectangle.stack")
         }
     }
 }
@@ -252,7 +380,7 @@ private struct IOSPlexLibraryRecommendedView: View {
         }
     }
 
-    private func reload() async {
+    private func reload(retriesCancellation: Bool = true) async {
         isLoading = true
         defer { isLoading = false }
         do {
@@ -260,7 +388,11 @@ private struct IOSPlexLibraryRecommendedView: View {
             rows = try await HomeFeed.libraryRows(provider, library)
             error = nil
             loadedRevision = browse.watchStateRevision
-        } catch let error where isCancellationError(error) {
+        } catch let error where isCancellationError(error) && Task.isCancelled {
+            // This task was cancelled: its replacement or reappearance loads again.
+        } catch let error where isCancellationError(error) && retriesCancellation {
+            // The request was cancelled under a live task (#701): ask once more.
+            await reload(retriesCancellation: false)
         } catch {
             self.error = error.localizedDescription
         }
@@ -286,25 +418,19 @@ private struct IOSPlexLibraryBrowseView: View {
     @State private var isFetchingFirstPage = false
 
     private static let pageSize = 90
-    private static let sorts: [(LibrarySortOption, String)] = [
-        (.titleAsc, String(localized: "Title")),
-        (.addedAtDesc, String(localized: "Date Added")),
-        (.releaseDateDesc, String(localized: "Release Date")),
-        (.ratingDesc, String(localized: "Rating"))
-    ]
 
     init(library: MediaLibrary) {
         self.library = library
-        _sortRaw = AppStorage(wrappedValue: LibrarySortOption.titleAsc.rawValue, "iosLibrarySort.\(library.settingKey)")
+        _sortRaw = AppStorage(wrappedValue: LibrarySortOption.titleAsc.rawValue, LibrarySortOption.iosKey(library.settingKey))
+        _filter = State(initialValue: .remembered(library.settingKey))
     }
 
-    /// The sorts the library page offers, in its order: all of them on Plex, else what the server can apply.
-    private var sorts: [(LibrarySortOption, String)] {
+    /// The provider's sorts, as on tvOS.
+    private var sorts: [LibrarySortOption] {
         let provider = browse.provider(for: library.providerID)
-        let offered = IOSLibrarySorts.menu(
+        return IOSLibrarySorts.menu(
             offered: provider?.sortOptions(for: library.kind) ?? LibrarySortOption.expressible(for: library.kind),
             isPlex: provider?.kind == .plex)
-        return Self.sorts.filter { offered.contains($0.0) }
     }
 
     private var sort: LibrarySortOption { LibrarySortOption(rawValue: sortRaw) ?? .titleAsc }
@@ -356,7 +482,7 @@ private struct IOSPlexLibraryBrowseView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Picker("Sort By", selection: $sortRaw) {
-                        ForEach(sorts, id: \.0) { Text($0.1).tag($0.0.rawValue) }
+                        ForEach(sorts, id: \.self) { Text($0.displayName).tag($0.rawValue) }
                     }
                 } label: {
                     Label("Sort", systemImage: "arrow.up.arrow.down")
@@ -388,13 +514,16 @@ private struct IOSPlexLibraryBrowseView: View {
                 .tint(filter.isActive ? .accentColor : nil)
             }
         }
+        .onChange(of: filter.unwatchedOnly) { _, on in
+            UserDefaults.standard.set(on, forKey: LibraryFilter.unwatchedOnlyKey(library.settingKey))
+        }
         .task(id: library.id) {
             guard offersGenreAndDecade, let provider = browse.provider(for: library.providerID) else { return }
             filterOptions = (try? await provider.filterOptions(in: library)) ?? LibraryFilterOptions()
         }
         .task(id: "\(queryKey)|\(browse.watchStateRevision)") {
-            // Nothing claimed and nothing shown: a first page that was cancelled when the view left.
-            if loadedQuery != queryKey || (slots.slots.isEmpty && slots.claimedPages.isEmpty) {
+            // Nothing shown: a first page cancelled when the view left, which may still hold its claim.
+            if loadedQuery != queryKey || slots.slots.isEmpty {
                 await restart()
             } else if loadedRevision != browse.watchStateRevision {
                 await refetchLoaded()

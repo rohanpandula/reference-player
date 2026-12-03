@@ -53,11 +53,11 @@ final class PrivateSettingsRowsTests: XCTestCase {
         XCTAssertEqual(snapshot(.root), [
             "cat_appearance | navigation(appearance) | Appearance",
             "cat_playback | navigation(playback) | Playback",
-            "cat_liveTV | navigation(liveTV) | Live TV",
-            "cat_photos | navigation(photos) | Photos",
             "cat_servers | navigation(servers) | Servers",
+            "cat_liveTV | navigation(liveTV) | Live TV",
+            "cat_music | navigation(music) | Music",
+            "cat_photos | navigation(photos) | Photos",
             "cache | navigation(cache) | Cache & Storage",
-            "iCloudSync | cycle | iCloud Sync",
             "cat_about | navigation(about) | About",
         ])
     }
@@ -84,18 +84,18 @@ final class PrivateSettingsRowsTests: XCTestCase {
             "skipLength | navigationValue(skipIntervalPicker) | Skip Forward",
             "skipBackLength | navigationValue(skipBackIntervalPicker) | Skip Back",
             "hdr_Skip Buttons | header | Skip Buttons",
-            "autoSkipIntro | cycle | Intro",
-            "autoSkipAds | cycle | Ads",
-            "autoSkipRecap | cycle | Recap",
+            "autoSkipIntro | navigationAction(skipModePicker) | Intro",
+            "autoSkipAds | navigationAction(skipModePicker) | Ads",
+            "autoSkipRecap | navigationAction(skipModePicker) | Recap",
             "useIntroDB | toggle | Community Marker Database",
             "hdr_Autoplay | header | Autoplay",
             "autoplayCountdown | navigationValue(autoplayCountdownPicker) | Countdown",
             "autoplayLimit | navigationValue(autoplayLimitPicker) | Limit",
-            "atTheCredits | cycle | Credits",
-            "cinemaTrailers | cycle | Trailers Before Movies",
+            "atTheCredits | navigationValue(creditsPicker) | Credits",
+            "cinemaTrailers | navigationValue(cinemaTrailersPicker) | Trailers Before Movies",
             "hdr_Home Theater | header | Home Theater",
             "upscaleLowResolution | toggle | Upscale SD and 720p",
-            "dolbyVisionFEL | toggle | Dolby Vision FEL",
+            "stereoWithSubwoofer | toggle | Stereo with Subwoofer",
             "heightSpeakers | navigationValue(heightSpeakersPicker) | Height Speakers",
             "hdr_Filtering | header | Filtering",
             "cat_contentFilter | navigationValue(contentFilter) | Content Filtering",
@@ -103,14 +103,6 @@ final class PrivateSettingsRowsTests: XCTestCase {
     }
 
     func test_privatePages() {
-        XCTAssertEqual(snapshot(.heightSpeakersPicker), [
-            "hs_off | selectable | Off",
-            "hs_5.1.2 | selectable | 5.1.2",
-            "hs_5.1.4 | selectable | 5.1.4",
-            "hs_7.1.2 | selectable | 7.1.2",
-            "hs_7.1.4 | selectable | 7.1.4",
-            "hs_9.1.6 | selectable | 9.1.6",
-        ])
         XCTAssertEqual(snapshot(.formatTags), [
             "ft_enabled | toggle | FEL, MEL and TrueHD Atmos Tags",
             "ft_url | textEntry | Index URL",
@@ -132,7 +124,6 @@ final class PrivateSettingsRowsTests: XCTestCase {
 
     func test_privatePageTitlesAndPanelHeaders() {
         let pages: [(SettingsPage, String, String, UIColor)] = [
-            (.heightSpeakersPicker, "Height Speakers", "hifispeaker.2", .systemCyan),
             (.homeAssistant, "Home Assistant", "house.fill", .systemTeal),
             (.formatTags, "Format Tags", "tag.fill", .systemIndigo),
             (.metadataKeys, "Discover and Scores", "key.horizontal.fill", .systemGreen),
@@ -148,14 +139,12 @@ final class PrivateSettingsRowsTests: XCTestCase {
     func test_rowsWriteTheirPreferenceKeys() throws {
         let toggles: [(SettingsPage, String, String)] = [
             (.playback, "upscaleLowResolution", "upscaleLowResolution"),
-            (.playback, "dolbyVisionFEL", "dolbyVisionFEL"),
             (.playback, "instantResume", "continueWatchingInstantResume"),
             (.playback, "promptResumeOrRestart", "promptResumeOrRestart"),
             (.playback, "useIntroDB", "useIntroDB"),
             (.formatTags, "ft_enabled", "formatTagsEnabled"),
             (.homeAssistant, "ha_enabled", "homeAssistantReportingEnabled"),
         ]
-        XCTAssertEqual(AetherPlayer.dolbyVisionFELKey, "dolbyVisionFEL")
         for (page, id, key) in toggles {
             guard case .toggle(let get, let set, _) = try row(id, on: page).kind else { return XCTFail("\(id) is not a toggle") }
             preservingDefaults([key]) {
@@ -180,6 +169,7 @@ final class PrivateSettingsRowsTests: XCTestCase {
         }
     }
 
+    /// Upstream's rows since 1.4.0; they show only in a build with the height-audio traits, which this one is.
     func test_heightSpeakersPicker_offWritesTheEmptyLayout() throws {
         let ids = SettingsContent.rows(for: .heightSpeakersPicker).map(\.id)
         XCTAssertTrue(ids.contains("hs_off"))
@@ -218,16 +208,8 @@ final class PrivateSettingsRowsTests: XCTestCase {
         }
     }
 
-    /// Moved from SettingsUsageTelemetryTests: the private Home Theater rows are reported by page.
-    func test_snapshot_keysPreferenceRowsByPage() {
-        let snapshot = SettingsUsageTelemetry.snapshot()
-        XCTAssertNotNil(snapshot["playback.dolbyVisionFEL"])
-        XCTAssertNotNil(snapshot["playback.heightSpeakers"])
-    }
-
     func test_privateDescriptors() {
         let expected: [(String, String, String)] = [
-            ("heightSpeakers", "hifispeaker.2", "Keeps the height channels of object-based soundtracks, lossless over HDMI. Off plays 7.1 without them. Some soundtracks need 7.1.4 or 9.1.6."),
             ("formatTags", "tag.fill", "Names what a server cannot: whether a Dolby Vision Profile 7 file is FEL or MEL, read from an index built from your library files. Also names lossless Atmos as TrueHD Atmos."),
             ("ft_enabled", "tag.fill", "Names DV FEL, DV MEL and TrueHD Atmos. Dolby Vision on a second video track plays as HDR and reads HDR beside DV FEL 2-track or DV MEL 2-track. Off shows plain badges."),
             ("ft_url", "network", "The address of format-index.json, built from your library files with the index tools in PrivateBuild. With no address, nothing is fetched."),
@@ -242,15 +224,11 @@ final class PrivateSettingsRowsTests: XCTestCase {
             ("mk_tmdb", "film", "Your TMDB API Key or Read Access Token (themoviedb.org, Settings, API). It turns on Discover, recommendations and actor biographies. Reopen the app after."),
             ("mk_mdblist", "star.leadinghalf.filled", "Your MDBList key, from mdblist.com under Preferences. It adds Metacritic and Letterboxd scores to a title's details. The free plan allows 1,000 lookups a day."),
             ("mk_check", "checkmark.seal", "Asks each service once whether it accepts your key, and says what each answered: accepted, refused, or not checked because the service was busy or out of reach."),
-            ("dolbyVisionFEL", "4k.tv", "Plays the full Dolby Vision Profile 7 layer on a Dolby Vision TV, without AirPlay or Picture in Picture. Off plays it as 8.1."),
         ]
         for (id, icon, description) in expected {
             XCTAssertEqual(SettingsDescriptorStore.descriptor(for: id)?.icon, icon, id)
             XCTAssertEqual(SettingsDescriptorStore.descriptor(for: id)?.description, description, id)
             XCTAssertNotNil(SettingsDescriptorStore.descriptors[id], "\(id) is checked by the panel length test only from this table")
-        }
-        for id in ["hs_off", "hs_5.1.2", "hs_9.1.6"] {
-            XCTAssertEqual(SettingsDescriptorStore.descriptor(for: id)?.description, expected[0].2, id)
         }
     }
 }

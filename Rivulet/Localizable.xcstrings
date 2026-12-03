@@ -45,6 +45,22 @@
         }
       }
     },
+    "%@ left · Ends at %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Noch %1$@ · Endet um %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ left · Ends at %2$@"
+          }
+        }
+      }
+    },
     "%@ Live TV" : {
       "localizations" : {
         "de" : {
@@ -161,6 +177,16 @@
         }
       }
     },
+    "%@ joined" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ist beigetreten"
+          }
+        }
+      }
+    },
     "%@ left" : {
       "localizations" : {
         "de" : {
@@ -179,6 +205,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Il reste %@"
+          }
+        }
+      }
+    },
+    "%@ paused" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ hat pausiert"
+          }
+        }
+      }
+    },
+    "%@ pressed play" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ hat die Wiedergabe gestartet"
+          }
+        }
+      }
+    },
+    "%@ skipped" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ hat gespult"
           }
         }
       }
@@ -435,6 +491,28 @@
         }
       }
     },
+    "%lld Minutes" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Minuten"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld λεπτά"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld minutes"
+          }
+        }
+      }
+    },
     "%lld More Episodes" : {
       "localizations" : {
         "de" : {
@@ -447,6 +525,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld épisodes de plus"
+          }
+        }
+      }
+    },
+    "%lld Seconds" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld Sekunden"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld δευτερόλεπτα"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld secondes"
           }
         }
       }
@@ -2167,6 +2267,9 @@
         }
       }
     },
+    "+30 lives" : {
+
+    },
     "1 More Episode" : {
       "localizations" : {
         "de" : {
@@ -2431,6 +2534,60 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Synchro A/V"
+          }
+        }
+      }
+    },
+    "Artwork" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Artwork"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Εξώφυλλα"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Illustrations"
+          }
+        }
+      }
+    },
+    "Asks who is watching when you open Rivulet after being away: on the Home Screen, in another app or on the screensaver. Instant asks every time." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fragt, wer zuschaut, wenn du nach einer Pause zu Rivulet zurückkehrst: vom Home-Bildschirm, aus einer anderen App oder vom Bildschirmschoner. „Sofort“ fragt jedes Mal."
+          }
+        }
+      }
+    },
+    "Aspect Ratio" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seitenverhältnis"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Αναλογία διαστάσεων"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Format d’image"
           }
         }
       }
@@ -3919,6 +4076,16 @@
         }
       }
     },
+    "Buffering" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Puffert"
+          }
+        }
+      }
+    },
     "Building Personalized Recommendations" : {
       "localizations" : {
         "de" : {
@@ -3937,6 +4104,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Création des recommandations personnalisées"
+          }
+        }
+      }
+    },
+    "Calculating…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wird berechnet …"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Υπολογισμός…"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Calcul…"
           }
         }
       }
@@ -4513,6 +4702,16 @@
         }
       }
     },
+    "Choose how music plays." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lege fest, wie Musik abgespielt wird."
+          }
+        }
+      }
+    },
     "Choose how slideshows in your photo libraries play." : {
       "localizations" : {
         "de" : {
@@ -4623,6 +4822,511 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choisissez ce que montre la bannière. Sélectionnez-en plusieurs pour les mélanger. Désactivez tout pour la masquer."
+          }
+        }
+      }
+    },
+    "Composes both layers of Dolby Vision Profile 7 FEL on a Dolby Vision TV. Plays without AirPlay or Picture in Picture, and E-AC3 Atmos loses its objects." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Setzt beide Ebenen von Dolby Vision Profil 7 FEL auf einem Dolby-Vision-Fernseher zusammen. Wiedergabe ohne AirPlay oder Bild-in-Bild, und E-AC3 Atmos verliert seine Objekte."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Συνθέτει και τα δύο επίπεδα του Dolby Vision Profile 7 FEL σε τηλεόραση Dolby Vision. Παίζει χωρίς AirPlay ή Εικόνα σε εικόνα, και το E-AC3 Atmos χάνει τα αντικείμενά του."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Assemble les deux couches du Dolby Vision profil 7 FEL sur un téléviseur Dolby Vision. Lecture sans AirPlay ni image dans l’image, et l’E-AC3 Atmos perd ses objets."
+          }
+        }
+      }
+    },
+    "Dual Layer" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zwei Ebenen"
+          }
+        }
+      }
+    },
+    "Dual Layer (FEL)" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zwei Ebenen (FEL)"
+          }
+        }
+      }
+    },
+    "Episode %lld · %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Folge %1$lld · %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Episode %1$lld · %2$@"
+          }
+        }
+      }
+    },
+    "Favorite Albums" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lieblingsalben"
+          }
+        }
+      }
+    },
+    "FEL Curves" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FEL-Kurven"
+          }
+        }
+      }
+    },
+    "FEL Curves adds the enhancement layer's brightness to Profile 7, Standard plays it as Profile 8.1, and HDR10 plays every Dolby Vision title as HDR10." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "FEL-Kurven fügt Profil 7 die Helligkeit der Erweiterungsebene hinzu, Standard spielt es als Profil 8.1 ab, und HDR10 spielt jeden Dolby-Vision-Titel als HDR10 ab."
+          }
+        }
+      }
+    },
+    "Height Speakers" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Höhenlautsprecher"
+          }
+        }
+      }
+    },
+    "iCloud" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iCloud"
+          }
+        }
+      }
+    },
+    "Instant" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sofort"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Άμεσα"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Immédiat"
+          }
+        }
+      }
+    },
+    "Keeps the height channels of object-based soundtracks, lossless over HDMI. Some soundtracks need 7.1.4 or 9.1.6." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Behält die Höhenkanäle objektbasierter Tonspuren bei, verlustfrei über HDMI. Manche Tonspuren brauchen 7.1.4 oder 9.1.6."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Διατηρεί τα κανάλια ύψους των ηχητικών με αντικείμενα, χωρίς απώλειες μέσω HDMI. Ορισμένα ηχητικά χρειάζονται 7.1.4 ή 9.1.6."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conserve les canaux en hauteur des pistes audio orientées objet, sans perte via HDMI. Certaines pistes nécessitent du 7.1.4 ou du 9.1.6."
+          }
+        }
+      }
+    },
+    "Loudness Leveling" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lautstärke angleichen"
+          }
+        }
+      }
+    },
+    "Leave a Tip" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trinkgeld geben"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Άφησε φιλοδώρημα"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laisser un pourboire"
+          }
+        }
+      }
+    },
+    "Playing away from home needs a Plex Pass or Remote Watch Pass." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Für die Wiedergabe außer Haus brauchst du einen Plex Pass oder Remote Watch Pass."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Η αναπαραγωγή εκτός σπιτιού απαιτεί Plex Pass ή Remote Watch Pass."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La lecture hors de chez vous nécessite un Plex Pass ou un Remote Watch Pass."
+          }
+        }
+      }
+    },
+    "Plays every track at the same loudness, using the levels your Plex or Jellyfin server measured. Jellyfin measures them once its music library's LUFS scan is on. Emby measures none." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spielt jeden Titel gleich laut ab, mit den Pegeln, die dein Plex- oder Jellyfin-Server gemessen hat. Jellyfin misst sie, sobald der LUFS-Scan seiner Musikmediathek aktiviert ist. Emby misst keine."
+          }
+        }
+      }
+    },
+    "Plays surround soundtracks as stereo with the subwoofer channel mixed into left and right, for 2.1 speakers on a stereo connection." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Spielt Surround-Ton als Stereo ab und mischt den Subwoofer-Kanal in links und rechts, für 2.1-Lautsprecher an einem Stereoanschluss."
+          }
+        }
+      }
+    },
+    "Profile 7 Mode" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profil-7-Modus"
+          }
+        }
+      }
+    },
+    "Profile Picker" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profilauswahl"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Επιλογή προφίλ"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sélecteur de profil"
+          }
+        }
+      }
+    },
+    "Recording in Progress" : {
+
+    },
+    "Rivulet is free and open source. A tip helps keep it going." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rivulet ist kostenlos und Open Source. Ein Trinkgeld hilft, es am Leben zu halten."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το Rivulet είναι δωρεάν και ανοιχτού κώδικα. Ένα φιλοδώρημα το βοηθά να συνεχίσει."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rivulet est gratuit et open source. Un pourboire l’aide à continuer."
+          }
+        }
+      }
+    },
+    "Rivulet is free and open source. A one-time tip helps keep it going and unlocks nothing." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rivulet ist kostenlos und Open Source. Ein einmaliges Trinkgeld hilft, es am Leben zu halten, und schaltet nichts frei."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το Rivulet είναι δωρεάν και ανοιχτού κώδικα. Ένα εφάπαξ φιλοδώρημα το βοηθά να συνεχίσει και δεν ξεκλειδώνει τίποτα."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rivulet est gratuit et open source. Un pourboire unique l’aide à continuer et ne débloque rien."
+          }
+        }
+      }
+    },
+    "Season %lld · %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Staffel %1$lld · %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Season %1$lld · %2$@"
+          }
+        }
+      }
+    },
+    "Season %lld, Episode %lld" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Staffel %1$lld, Folge %2$lld"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Season %1$lld, Episode %2$lld"
+          }
+        }
+      }
+    },
+    "Season %lld, Episode %lld · %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Staffel %1$lld, Folge %2$lld · %3$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Season %1$lld, Episode %2$lld · %3$@"
+          }
+        }
+      }
+    },
+    "Select to show or hide your favorite albums on Home. Once they are shown, hold Select to move them up or down." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drücke die Auswahltaste, um deine Lieblingsalben auf der Startseite ein- oder auszublenden. Werden sie angezeigt, halte die Taste gedrückt, um sie zu verschieben."
+          }
+        }
+      }
+    },
+    "Server Can't Play This" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vom Server nicht abspielbar"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ο διακομιστής δεν μπορεί να το αναπαράγει"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lecture refusée par le serveur"
+          }
+        }
+      }
+    },
+    "Server Is Converting" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Server wandelt um"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ο διακομιστής κάνει μετατροπή"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Conversion par le serveur"
+          }
+        }
+      }
+    },
+    "Standard" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Standard"
+          }
+        }
+      }
+    },
+    "Stereo with Subwoofer" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stereo mit Subwoofer"
+          }
+        }
+      }
+    },
+    "Still Waiting on the Server" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Warten auf den Server"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Αναμονή για τον διακομιστή"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En attente du serveur"
+          }
+        }
+      }
+    },
+    "The App Store couldn't be reached. Try again later." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der App Store ist nicht erreichbar. Versuche es später erneut."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Δεν ήταν δυνατή η σύνδεση με το App Store. Δοκίμασε ξανά αργότερα."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de joindre l’App Store. Réessayez plus tard."
+          }
+        }
+      }
+    },
+    "Thank You" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Danke"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ευχαριστούμε"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Merci"
           }
         }
       }
@@ -4785,6 +5489,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sélectionnez pour afficher ou masquer cette rangée sur l’accueil. Maintenez Sélectionner pour la déplacer."
+          }
+        }
+      }
+    },
+    "Select to show or hide your favorite Live TV channels on Home. Once they are shown, hold Select to move them up or down." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drücke die Auswahltaste, um deine Lieblingssender auf der Startseite ein- oder auszublenden. Werden sie angezeigt, halte die Taste gedrückt, um sie zu verschieben."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sélectionnez pour afficher ou masquer vos chaînes favorites sur l’accueil. Une fois affichées, maintenez Sélectionner pour les déplacer."
           }
         }
       }
@@ -5502,7 +6222,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Reprendre la lecture"
+            "value" : "Continuer à regarder"
           }
         }
       }
@@ -5683,6 +6403,16 @@
         }
       }
     },
+    "Couldn't Join" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beitritt nicht möglich"
+          }
+        }
+      }
+    },
     "Couldn't Load" : {
       "localizations" : {
         "de" : {
@@ -5723,6 +6453,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Impossible de charger la vidéo"
+          }
+        }
+      }
+    },
+    "Couldn't Measure Picture" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bild konnte nicht vermessen werden"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Δεν ήταν δυνατή η μέτρηση της εικόνας"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Impossible de mesurer l’image"
           }
         }
       }
@@ -5837,6 +6589,16 @@
         }
       }
     },
+    "Couldn't join that room." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diesem Raum konnte nicht beigetreten werden."
+          }
+        }
+      }
+    },
     "Couldn't load the next episode." : {
       "localizations" : {
         "de" : {
@@ -5899,6 +6661,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Impossible de charger ce dossier"
+          }
+        }
+      }
+    },
+    "Couldn't reach Watch Together. Check your connection and try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Watch Together ist nicht erreichbar. Prüfe deine Verbindung und versuche es erneut."
           }
         }
       }
@@ -5987,6 +6759,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Impossible de se connecter à Dispatcharr. Réessayez."
+          }
+        }
+      }
+    },
+    "Couldn't start a room." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Raum konnte nicht gestartet werden."
           }
         }
       }
@@ -6627,6 +7409,16 @@
         }
       }
     },
+    "Different Version" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Andere Version"
+          }
+        }
+      }
+    },
     "Dimensions" : {
       "localizations" : {
         "de" : {
@@ -7055,6 +7847,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Documentaires"
+          }
+        }
+      }
+    },
+    "Doesn't have this title" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hat diesen Titel nicht"
           }
         }
       }
@@ -7725,6 +8527,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Saisissez le lien de la playlist M3U de votre fournisseur, par exemple http://provider.example/playlist.m3u."
+          }
+        }
+      }
+    },
+    "Enter the code from the person hosting and select Continue." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gib den Code vom Host ein und wähle „Fortfahren“."
           }
         }
       }
@@ -8453,6 +9265,28 @@
         }
       }
     },
+    "Favorite Channels" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lieblingssender"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Αγαπημένα κανάλια"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chaînes favorites"
+          }
+        }
+      }
+    },
     "Favorite Movies" : {
       "localizations" : {
         "de" : {
@@ -8749,18 +9583,18 @@
         }
       }
     },
-    "Fills in missing intro, recap and credits markers from introdb.app." : {
+    "Fills in missing intro, recap and credits markers from introdb.app and TheIntroDB." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ergänzt fehlende Intro-, Rückblick- und Abspannmarker über introdb.app."
+            "value" : "Ergänzt fehlende Intro-, Rückblick- und Abspannmarker über introdb.app und TheIntroDB."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Complète les marqueurs d’intro, de récap et de générique manquants depuis introdb.app."
+            "value" : "Complète les marqueurs d’intro, de récap et de générique manquants depuis introdb.app et TheIntroDB."
           }
         }
       }
@@ -9285,6 +10119,28 @@
         }
       }
     },
+    "Full Frame" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Formatfüllend"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Πλήρες κάδρο"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plein cadre"
+          }
+        }
+      }
+    },
     "Full Screen" : {
       "localizations" : {
         "de" : {
@@ -9407,6 +10263,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Genres"
+          }
+        }
+      }
+    },
+    "Get a code to share" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code zum Teilen erhalten"
           }
         }
       }
@@ -10091,6 +10957,16 @@
         }
       }
     },
+    "Host • %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Host • %@"
+          }
+        }
+      }
+    },
     "How far a single Left press skips back during playback." : {
       "localizations" : {
         "de" : {
@@ -10255,24 +11131,24 @@
         }
       }
     },
-    "In %lld you watched" : {
+    "In %@ you watched" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Im Jahr %lld hast du"
+            "value" : "Im Jahr %@ hast du"
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Σε %lld παρακολούθησες"
+            "value" : "Σε %@ παρακολούθησες"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "En %lld, vous avez regardé"
+            "value" : "En %@, vous avez regardé"
           }
         }
       }
@@ -10727,6 +11603,16 @@
         }
       }
     },
+    "Join a Room" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einem Raum beitreten"
+          }
+        }
+      }
+    },
     "Jumped ahead %lld min. The pause ran past what the rewind buffer holds." : {
       "localizations" : {
         "de" : {
@@ -10943,6 +11829,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dernière synchronisation"
+          }
+        }
+      }
+    },
+    "Leave Room" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Raum verlassen"
           }
         }
       }
@@ -11523,6 +12419,28 @@
         }
       }
     },
+    "Measuring for Picture Position" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bildposition wird ermittelt"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Μέτρηση για τη θέση εικόνας"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mesure pour la position de l’image"
+          }
+        }
+      }
+    },
     "Media" : {
       "localizations" : {
         "de" : {
@@ -11709,6 +12627,28 @@
         }
       }
     },
+    "More" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mehr"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Περισσότερα"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plus"
+          }
+        }
+      }
+    },
     "More Info" : {
       "localizations" : {
         "de" : {
@@ -11771,6 +12711,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Déplacer"
+          }
+        }
+      }
+    },
+    "Move Down" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach unten"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Μετακίνηση προς τα κάτω"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descendre"
+          }
+        }
+      }
+    },
+    "Move Up" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nach oben"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Μετακίνηση προς τα πάνω"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Monter"
           }
         }
       }
@@ -12791,6 +13775,16 @@
         }
       }
     },
+    "No room has that code. Rooms end when everyone leaves." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kein Raum hat diesen Code. Ein Raum endet, sobald alle ihn verlassen haben."
+          }
+        }
+      }
+    },
     "No stream URL available" : {
       "localizations" : {
         "de" : {
@@ -12831,6 +13825,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucun"
+          }
+        }
+      }
+    },
+    "None of your servers have %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keiner deiner Server hat „%@“."
           }
         }
       }
@@ -12897,6 +13901,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Espace libre insuffisant sur cet appareil"
+          }
+        }
+      }
+    },
+    "Not in Your Library" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nicht in deiner Mediathek"
           }
         }
       }
@@ -13087,18 +14101,24 @@
         }
       }
     },
-    "Off hides this server's channels from Live TV. Its libraries stay." : {
+    "Shows this server's channels in Live TV." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Bei „Aus“ werden die Sender dieses Servers in Live-TV ausgeblendet. Seine Mediatheken bleiben erhalten."
+            "value" : "Zeigt die Sender dieses Servers in Live-TV."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Εμφανίζει τα κανάλια αυτού του διακομιστή στη ζωντανή τηλεόραση."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Désactivé masque les chaînes de ce serveur. Ses bibliothèques restent."
+            "value" : "Affiche les chaînes de ce serveur dans la TV en direct."
           }
         }
       }
@@ -13399,6 +14419,26 @@
         }
       }
     },
+    "Only the host can change what's playing." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur der Host kann ändern, was läuft."
+          }
+        }
+      }
+    },
+    "Only the host can control playback." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur der Host kann die Wiedergabe steuern."
+          }
+        }
+      }
+    },
     "Open in YouTube" : {
       "localizations" : {
         "de" : {
@@ -13559,6 +14599,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Autres"
+          }
+        }
+      }
+    },
+    "Other Channels" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Weitere Sender"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Άλλα κανάλια"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autres chaînes"
           }
         }
       }
@@ -13885,6 +14947,28 @@
         }
       }
     },
+    "Picture" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bild"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Εικόνα"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Image"
+          }
+        }
+      }
+    },
     "Pinned Collections" : {
       "localizations" : {
         "de" : {
@@ -13968,7 +15052,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lire"
+            "value" : "Regarder"
           }
         }
       }
@@ -14012,7 +15096,17 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lire à nouveau"
+            "value" : "Regarder à nouveau"
+          }
+        }
+      }
+    },
+    "Play Anyway" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trotzdem abspielen"
           }
         }
       }
@@ -14050,7 +15144,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lire le premier épisode"
+            "value" : "Regarder le premier épisode"
           }
         }
       }
@@ -14116,7 +15210,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lire maintenant"
+            "value" : "Regarder maintenant"
           }
         }
       }
@@ -14144,7 +15238,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lire S%1$lld, É%2$lld"
+            "value" : "Regarder S%1$lld, É%2$lld"
           }
         }
       }
@@ -14166,7 +15260,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lire la version"
+            "value" : "Regarder la version"
           }
         }
       }
@@ -14210,7 +15304,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lire depuis le début"
+            "value" : "Regarder depuis le début"
           }
         }
       }
@@ -14232,7 +15326,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lire à partir d’ici"
+            "value" : "Regarder à partir d’ici"
           }
         }
       }
@@ -14280,6 +15374,9 @@
           }
         }
       }
+    },
+    "Playback Options" : {
+
     },
     "Playback Stopped" : {
       "localizations" : {
@@ -14435,18 +15532,24 @@
         }
       }
     },
-    "Plays each video clip in full when a slideshow reaches it, then carries on with the next photo. When off, slideshows skip them." : {
+    "Plays each video clip in full when a slideshow reaches it." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Spielt jedes Video ganz ab, wenn die Diashow es erreicht, und macht dann mit dem nächsten Foto weiter. Ist die Option aus, überspringt die Diashow Videos."
+            "value" : "Spielt jedes Video ganz ab, wenn die Diashow es erreicht."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Παίζει κάθε βίντεο ολόκληρο όταν το φτάσει η προβολή παρουσίασης."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lit chaque clip en entier quand le diaporama l’atteint, puis passe à la photo suivante. Désactivé, le diaporama les saute."
+            "value" : "Lit chaque clip en entier quand le diaporama l’atteint."
           }
         }
       }
@@ -14551,6 +15654,410 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Plex HTTP %lld"
+          }
+        }
+      }
+    },
+    "The server can't find this video's file. It may have been moved or deleted." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Server findet die Datei dieses Videos nicht. Sie wurde vielleicht verschoben oder gelöscht."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ο διακομιστής δεν βρίσκει το αρχείο αυτού του βίντεο. Ίσως μετακινήθηκε ή διαγράφηκε."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le serveur ne trouve pas le fichier de cette vidéo. Il a peut-être été déplacé ou supprimé."
+          }
+        }
+      }
+    },
+    "The server can't play or convert this video for this device." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Server kann dieses Video für dieses Gerät weder abspielen noch umwandeln."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ο διακομιστής δεν μπορεί να αναπαράγει ή να μετατρέψει αυτό το βίντεο για αυτή τη συσκευή."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le serveur ne peut ni lire ni convertir cette vidéo pour cet appareil."
+          }
+        }
+      }
+    },
+    "The server can't play this video." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Server kann dieses Video nicht abspielen."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ο διακομιστής δεν μπορεί να αναπαράγει αυτό το βίντεο."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le serveur ne peut pas lire cette vidéo."
+          }
+        }
+      }
+    },
+    "The server can't play this video: %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Server kann dieses Video nicht abspielen: %@"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ο διακομιστής δεν μπορεί να αναπαράγει αυτό το βίντεο: %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le serveur ne peut pas lire cette vidéo : %@"
+          }
+        }
+      }
+    },
+    "The server doesn't let this account play this video." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Server erlaubt diesem Konto nicht, dieses Video abzuspielen."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ο διακομιστής δεν επιτρέπει σε αυτόν τον λογαριασμό να αναπαράγει αυτό το βίντεο."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le serveur n’autorise pas ce compte à lire cette vidéo."
+          }
+        }
+      }
+    },
+    "The server is at its stream limit. Try again in a moment." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Server hat sein Stream-Limit erreicht. Versuche es gleich noch einmal."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ο διακομιστής έφτασε στο όριο ροών του. Δοκίμασε ξανά σε λίγο."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le serveur a atteint sa limite de flux. Réessayez dans un instant."
+          }
+        }
+      }
+    },
+    "The server is converting this at %@×, slower than it plays." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Server wandelt dies mit %@× um, langsamer als die Wiedergabe."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ο διακομιστής το μετατρέπει με %@×, πιο αργά από την αναπαραγωγή."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le serveur le convertit à %@×, plus lentement que la lecture."
+          }
+        }
+      }
+    },
+    "The server is converting this, but it is slow to arrive." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Server wandelt dies um, aber es kommt nur langsam an."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ο διακομιστής το μετατρέπει, αλλά φτάνει αργά."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le serveur le convertit, mais il arrive lentement."
+          }
+        }
+      }
+    },
+    "The server stopped converting this." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Server hat die Umwandlung beendet."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ο διακομιστής σταμάτησε τη μετατροπή."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le serveur a arrêté la conversion."
+          }
+        }
+      }
+    },
+    "The server won't play this file directly." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Server spielt diese Datei nicht direkt ab."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ο διακομιστής δεν αναπαράγει απευθείας αυτό το αρχείο."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le serveur ne lit pas ce fichier directement."
+          }
+        }
+      }
+    },
+    "The server won't play this file directly. It's sending %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Server spielt diese Datei nicht direkt ab. Er sendet %@."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ο διακομιστής δεν αναπαράγει απευθείας αυτό το αρχείο. Στέλνει %@."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le serveur ne lit pas ce fichier directement. Il l'envoie en %@."
+          }
+        }
+      }
+    },
+    "The server won't play this file directly. It's sending the best quality it allows." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Server spielt diese Datei nicht direkt ab. Er sendet die beste erlaubte Qualität."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ο διακομιστής δεν αναπαράγει απευθείας αυτό το αρχείο. Στέλνει την καλύτερη ποιότητα που επιτρέπει."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le serveur ne lit pas ce fichier directement. Il envoie la meilleure qualité qu'il autorise."
+          }
+        }
+      }
+    },
+    "The server wouldn't start a stream for this video." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Server hat keinen Stream für dieses Video gestartet."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ο διακομιστής δεν ξεκίνησε ροή για αυτό το βίντεο."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le serveur n’a pas voulu lancer de flux pour cette vidéo."
+          }
+        }
+      }
+    },
+    "Tips Unavailable" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trinkgeld nicht verfügbar"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Τα φιλοδωρήματα δεν είναι διαθέσιμα"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pourboires indisponibles"
+          }
+        }
+      }
+    },
+    "Total Storage" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gesamter Speicher"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Συνολικός χώρος"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stockage total"
+          }
+        }
+      }
+    },
+    "Video" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Video"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Βίντεο"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vidéo"
+          }
+        }
+      }
+    },
+    "Watch Live" : {
+
+    },
+    "Watched Only" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nur gesehene"
+          }
+        }
+      }
+    },
+    "watchTogether.left" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ hat den Raum verlassen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ left"
+          }
+        }
+      }
+    },
+    "Widescreen" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Breitbild"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ευρεία οθόνη"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Écran large"
           }
         }
       }
@@ -15513,6 +17020,16 @@
         }
       }
     },
+    "Ready" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bereit"
+          }
+        }
+      }
+    },
     "Recap" : {
       "localizations" : {
         "de" : {
@@ -15729,6 +17246,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Recommandé"
+          }
+        }
+      }
+    },
+    "Reconnecting to Watch Together…" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verbindung zu Watch Together wird wiederhergestellt …"
           }
         }
       }
@@ -16194,7 +17721,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Veröffentlicht"
+            "value" : "Erschienen"
           }
         },
         "el" : {
@@ -16458,7 +17985,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Retirer de Reprendre la lecture"
+            "value" : "Retirer de Continuer à regarder"
           }
         }
       }
@@ -17015,6 +18542,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Licence de Rivulet et logiciels libres utilisés, dont FFmpeg (LGPL), libdovi et Sentry."
+          }
+        }
+      }
+    },
+    "Room Code" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Raumcode"
+          }
+        }
+      }
+    },
+    "Room codes have 6 letters and numbers." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Raumcodes bestehen aus 6 Buchstaben und Ziffern."
           }
         }
       }
@@ -17911,24 +19458,24 @@
         }
       }
     },
-    "See you in %lld" : {
+    "See you in %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wir sehen uns %lld"
+            "value" : "Wir sehen uns %@"
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Τα ξαναλέμε σε %lld"
+            "value" : "Τα ξαναλέμε σε %@"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "À dans %lld"
+            "value" : "À dans %@"
           }
         }
       }
@@ -18037,46 +19584,46 @@
         }
       }
     },
-    "Selecting a Continue Watching tile resumes it at once. Off opens the preview instead and turns off the Resume or Restart Prompt." : {
+    "Selecting a Continue Watching tile resumes it at once." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wenn du eine Kachel in „Weiter ansehen“ auswählst, wird sie sofort fortgesetzt. „Aus“ öffnet stattdessen die Vorschau und deaktiviert die Fortsetzen-Abfrage."
+            "value" : "Wenn du eine Kachel in „Weiter ansehen“ auswählst, wird sie sofort fortgesetzt."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Η επιλογή τίτλου στη «Συνέχεια παρακολούθησης» συνεχίζει αμέσως την αναπαραγωγή. Ανενεργό, ανοίγει την προεπισκόπηση και απενεργοποιεί την ερώτηση «Συνέχεια ή Επανεκκίνηση»."
+            "value" : "Η επιλογή τίτλου στη «Συνέχεια παρακολούθησης» συνεχίζει αμέσως την αναπαραγωγή."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sélectionner une vignette de Reprendre la lecture la relance aussitôt. Désactivé ouvre l’aperçu et désactive l’invite Reprendre ou Recommencer."
+            "value" : "Sélectionner une vignette de Continuer à regarder la relance aussitôt."
           }
         }
       }
     },
-    "Selecting a movie or show opens its full details at once, skipping the preview card. Off keeps the preview, where you can browse the row." : {
+    "Selecting a movie or show opens a preview card first, where you can browse the row." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Wenn du einen Film oder eine Serie auswählst, öffnen sich sofort alle Details, ohne die Vorschaukarte. „Aus“ behält die Vorschau, in der du die Reihe durchblättern kannst."
+            "value" : "Wenn du einen Film oder eine Serie auswählst, öffnet sich zuerst eine Vorschaukarte, in der du die Reihe durchblättern kannst."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Η επιλογή ταινίας ή σειράς ανοίγει κατευθείαν τις πλήρεις λεπτομέρειες, παρακάμπτοντας την κάρτα προεπισκόπησης. Ανενεργό, διατηρεί την προεπισκόπηση για περιήγηση."
+            "value" : "Η επιλογή ταινίας ή σειράς ανοίγει πρώτα μια κάρτα προεπισκόπησης, όπου μπορείς να περιηγηθείς στη σειρά."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sélectionner un film ou une série ouvre aussitôt sa fiche, sans aperçu. Désactivé garde l’aperçu, où vous pouvez parcourir la rangée."
+            "value" : "Sélectionner un film ou une série ouvre d’abord une carte d’aperçu, où vous pouvez parcourir la rangée."
           }
         }
       }
@@ -18519,6 +20066,28 @@
         }
       }
     },
+    "Shows the title under posters." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zeigt den Titel unter Postern."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Εμφανίζει τον τίτλο κάτω από τις αφίσες."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Montre le titre sous les affiches."
+          }
+        }
+      }
+    },
     "Shows all Live TV sources together under one sidebar entry." : {
       "localizations" : {
         "de" : {
@@ -18951,6 +20520,16 @@
         }
       }
     },
+    "Sit This One Out" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diesmal aussetzen"
+          }
+        }
+      }
+    },
     "Size" : {
       "localizations" : {
         "de" : {
@@ -19187,24 +20766,24 @@
         }
       }
     },
-    "Skip Preview" : {
+    "Preview Card" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Vorschau überspringen"
+            "value" : "Vorschaukarte"
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Παράλειψη προεπισκόπησης"
+            "value" : "Κάρτα προεπισκόπησης"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Passer l’aperçu"
+            "value" : "Carte d’aperçu"
           }
         }
       }
@@ -19645,6 +21224,16 @@
         }
       }
     },
+    "Start a Room" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Raum starten"
+          }
+        }
+      }
+    },
     "Start from Beginning" : {
       "localizations" : {
         "de" : {
@@ -19662,7 +21251,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lire depuis le début"
+            "value" : "Regarder depuis le début"
           }
         }
       }
@@ -19707,6 +21296,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "État"
+          }
+        }
+      }
+    },
+    "Stay" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bleiben"
           }
         }
       }
@@ -20609,6 +22208,16 @@
         }
       }
     },
+    "That room is full or locked." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dieser Raum ist voll oder gesperrt."
+          }
+        }
+      }
+    },
     "That server has no Dispatcharr sign-in. Clear the username and password." : {
       "localizations" : {
         "de" : {
@@ -20675,24 +22284,24 @@
         }
       }
     },
-    "That was your %lld" : {
+    "That was your %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Das war dein %lld"
+            "value" : "Das war dein %@"
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Αυτό ήταν το %lld σου"
+            "value" : "Αυτό ήταν το %@ σου"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "C’était votre %lld"
+            "value" : "C’était votre %@"
           }
         }
       }
@@ -21351,6 +22960,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Identifiant fourni par votre fournisseur."
+          }
+        }
+      }
+    },
+    "This Copy" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diese Kopie"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Αυτό το αντίγραφο"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette copie"
           }
         }
       }
@@ -22179,6 +23810,28 @@
         }
       }
     },
+    "Titles Under Posters" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Titel unter Postern"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Τίτλοι κάτω από τις αφίσες"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Titres sous les affiches"
+          }
+        }
+      }
+    },
     "Toggle Watchlist" : {
       "localizations" : {
         "de" : {
@@ -22657,24 +24310,24 @@
         }
       }
     },
-    "Turn off to remove this server from Rivulet: its libraries, Home rows, Continue Watching and Live TV. Your account stays signed in." : {
+    "Shows this server's libraries, Home rows, Continue Watching and Live TV." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Schalte diese Option aus, um diesen Server aus Rivulet zu entfernen: seine Mediatheken, Reihen der Startseite, „Weiter ansehen“ und Live-TV. Dein Account bleibt angemeldet."
+            "value" : "Zeigt die Mediatheken, Reihen der Startseite, „Weiter ansehen“ und Live-TV dieses Servers."
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Απενεργοποίησε για αφαίρεση αυτού του διακομιστή από το Rivulet: βιβλιοθήκες, σειρές Αρχικής, Συνέχεια παρακολούθησης και ζωντανή τηλεόραση. Ο λογαριασμός παραμένει συνδεδεμένος."
+            "value" : "Εμφανίζει τις βιβλιοθήκες, τις σειρές της Αρχικής, τη Συνέχεια παρακολούθησης και τη ζωντανή τηλεόραση αυτού του διακομιστή."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Désactivez pour retirer ce serveur de Rivulet : bibliothèques, rangées d’Accueil, Reprendre la lecture et TV en direct. Votre compte reste connecté."
+            "value" : "Affiche les bibliothèques, les rangées d’Accueil, Continuer à regarder et la TV en direct de ce serveur."
           }
         }
       }
@@ -23697,6 +25350,26 @@
         }
       }
     },
+    "Watch Together" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Watch Together"
+          }
+        }
+      }
+    },
+    "Watch Together ended" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Watch Together wurde beendet"
+          }
+        }
+      }
+    },
     "Watch from Beginning" : {
       "localizations" : {
         "de" : {
@@ -24405,46 +26078,46 @@
         }
       }
     },
-    "Your %lld" : {
+    "Your %@" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dein %lld"
+            "value" : "Dein %@"
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Το %lld σου"
+            "value" : "Το %@ σου"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Votre %lld"
+            "value" : "Votre %@"
           }
         }
       }
     },
-    "Your %lld started with" : {
+    "Your %@ started with" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dein %lld begann mit"
+            "value" : "Dein %@ begann mit"
           }
         },
         "el" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Το %lld σου ξεκίνησε με"
+            "value" : "Το %@ σου ξεκίνησε με"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Votre %lld a commencé par"
+            "value" : "Votre %@ a commencé par"
           }
         }
       }
@@ -24707,6 +26380,28 @@
         }
       }
     },
+    "Your tip helps keep Rivulet going." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dein Trinkgeld hilft, Rivulet am Leben zu halten."
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Το φιλοδώρημά σου βοηθά το Rivulet να συνεχίσει."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Votre pourboire aide Rivulet à continuer."
+          }
+        }
+      }
+    },
     "Your Tvheadend server's address on your network, with its port. Tvheadend uses 9981 unless you changed it." : {
       "localizations" : {
         "de" : {
@@ -24750,6 +26445,9 @@
           }
         }
       }
+    },
+    "Your year on Rivulet: what you watched most, your biggest day and when you watch." : {
+
     },
     "Your biggest day" : {
       "localizations" : {
@@ -24813,6 +26511,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Votre code est %@. Joignez-le à votre ticket GitHub ou message pour retrouver le rapport."
+          }
+        }
+      }
+    },
+    "Your copy is %lld seconds longer than the room's, so it may not line up." : {
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Deine Kopie ist %lld Sekunde länger als die des Raums und läuft daher eventuell nicht genau synchron."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Deine Kopie ist %lld Sekunden länger als die des Raums und läuft daher eventuell nicht genau synchron."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Your copy is %lld seconds shorter than the room's, so it may not line up." : {
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Deine Kopie ist %lld Sekunde kürzer als die des Raums und läuft daher eventuell nicht genau synchron."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Deine Kopie ist %lld Sekunden kürzer als die des Raums und läuft daher eventuell nicht genau synchron."
+                }
+              }
+            }
           }
         }
       }
@@ -25394,6 +27136,93 @@
         }
       }
     },
+    "picturePosition.bottom" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Bottom"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Κάτω"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bas"
+          }
+        }
+      }
+    },
+    "picturePosition.center" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mitte"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Center"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Κέντρο"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Centre"
+          }
+        }
+      }
+    },
+    "picturePosition.top" : {
+      "extractionState" : "extracted_with_value",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oben"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Top"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Πάνω"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Haut"
+          }
+        }
+      }
+    },
     "postVideo.playNext" : {
       "extractionState" : "extracted_with_value",
       "localizations" : {
@@ -25819,6 +27648,184 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@er"
+          }
+        }
+      }
+    },
+    "%lld unwatched episodes" : {
+      "localizations" : {
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ungesehene Folge"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld ungesehene Folgen"
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld unwatched episode"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld unwatched episodes"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Reloads the guide only, for when it stays empty or out of date." : {
+
+    },
+    "Refreshing Guide…" : {
+
+    },
+    "Refresh Guide" : {
+
+    },
+    "Processing…" : {
+
+    },
+    "Loading guide" : {
+
+    },
+    "Loading channels" : {
+
+    },
+    "Add User" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Benutzer hinzufügen"
+          }
+        }
+      }
+    },
+    "Enter the username." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Gib den Benutzernamen ein."
+          }
+        }
+      }
+    },
+    "On a device signed in to Jellyfin as the user to add, open Settings, choose Quick Connect and enter this code." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Öffne auf einem Gerät, das als hinzuzufügender Benutzer bei Jellyfin angemeldet ist, die Einstellungen, wähle Quick Connect und gib diesen Code ein."
+          }
+        }
+      }
+    },
+    "Remove a user you added from Rivulet." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einen hinzugefügten Benutzer aus Rivulet entfernen."
+          }
+        }
+      }
+    },
+    "Remove this user from Rivulet. The user stays on the server." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diesen Benutzer aus Rivulet entfernen. Auf dem Server bleibt er erhalten."
+          }
+        }
+      }
+    },
+    "Remove User" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Benutzer entfernen"
+          }
+        }
+      }
+    },
+    "Sign in another user of this server, for example a child's, and switch between users from the profile in the sidebar." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einen weiteren Benutzer dieses Servers anmelden, etwa für ein Kind, und über das Profil in der Seitenleiste zwischen den Benutzern wechseln."
+          }
+        }
+      }
+    },
+    "Switch to this user. Each user has their own Continue Watching, watched state and favorites." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zu diesem Benutzer wechseln. Jeder Benutzer hat sein eigenes „Weiter ansehen“, eigene Gesehen-Markierungen und Favoriten."
+          }
+        }
+      }
+    },
+    "Couldn't Switch User" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Benutzer konnte nicht gewechselt werden"
+          }
+        }
+      }
+    },
+    "%@'s sign-in has expired. Remove this user and add them again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Die Anmeldung von %@ ist abgelaufen. Entferne diesen Benutzer und füge ihn erneut hinzu."
+          }
+        }
+      }
+    },
+    "Couldn't reach the server. Check the connection and try again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Server ist nicht erreichbar. Prüfe die Verbindung und versuche es erneut."
+          }
+        }
+      }
+    },
+    "Couldn't switch to %@." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wechsel zu %@ nicht möglich."
           }
         }
       }

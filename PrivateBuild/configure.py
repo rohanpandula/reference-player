@@ -201,9 +201,12 @@ def _project(text: str, old: dict, new: dict) -> str:
     bundle = re.compile(r"^([ \t]*PRODUCT_BUNDLE_IDENTIFIER = )([^;\n]+)(;[ \t]*)$", re.MULTILINE)
     expected = Counter({old["bundle_id"]: 6, old["bundle_id"] + ".Tests": 2,
                         old["bundle_id"] + ".TopShelfExtension": 2,
-                        old["bundle_id"] + ".AssetPackExtension": 2})
+                        old["bundle_id"] + ".AssetPackExtension": 2,
+                        # Upstream's iOS and Mac playback test bundles (1.4.0): unsigned, hosted by the app.
+                        old["bundle_id"] + ".iOSPlaybackTests": 2,
+                        old["bundle_id"] + ".MacPlaybackTests": 2})
     _need(Counter(_unquote(m[2]) for m in bundle.finditer(text)) == expected,
-          "Source drift in bundle IDs; expected tvOS/iOS/Mac, Tests, and both extension pairs.")
+          "Source drift in bundle IDs; expected tvOS/iOS/Mac, the three test bundles, and both extension pairs.")
     # Counts alone cannot catch two valid IDs swapped between targets. Inspect
     # each existing target/configuration before rewriting any setting. If Xcode
     # changes this serialization, setup stops for a deliberate review.

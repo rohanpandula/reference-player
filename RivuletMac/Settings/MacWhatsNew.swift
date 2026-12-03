@@ -8,6 +8,71 @@ import SwiftUI
 /// A line starting with "## " is a heading; any other line is a bullet.
 enum MacChangelog {
     static let entries: [(version: String, lines: [String])] = [
+        ("1.4.0 (137)", [
+            "A few new surprises are hiding in Rivulet",
+        ]),
+        ("1.4.0 (135)", [
+            "Music for your Plex, Jellyfin and Emby libraries, with media keys",
+            "Discover has its own tab, with a hero, For You and Watchlist buttons. @priyanshuppal",
+            "The player shows video details, like the Dolby Vision profile",
+            "Switch between Jellyfin and Emby users. @DennisR-git",
+            "Choose how Dolby Vision Profile 7 plays in Settings",
+            "Updated AetherEngine to 7.78.0",
+        ]),
+        ("1.3.1 (134)", [
+            "## Fixes",
+            "Playback no longer fills gigabytes of disk space",
+            "Libraries open on Recommended without having to switch pages",
+        ]),
+        ("1.3.1 (133)", [
+            "Versions lists every copy of a title across all your servers. @nachoferre",
+            "Siri and the next-track key play the next episode. @nachoferre",
+            "After Start from Beginning, you can skip through the recording all the way to live",
+            "Detail pages list each language's audio formats",
+            "German covers Watch Together and new settings. @DennisR-git",
+        ]),
+        ("1.3.1 (132)", [
+            "Swipe the Home hero with your trackpad. @priyanshuppal",
+            "Live TV can start a show from the beginning when Plex is recording it",
+            "Libraries you hide from Home stay out of the Home hero",
+            "Updated AetherEngine to 7.71.0",
+        ]),
+        ("1.3.1 (131)", [
+            "Plex titles play the original file again instead of a server conversion",
+        ]),
+        ("1.3.1 (130)", [
+            "New: Stereo with Subwoofer in Settings > Playback, for 2.1 speakers",
+            "New: Leave a Tip, in Settings > General",
+            "Show posters show how many episodes you haven't watched",
+            "A new launch animation draws the Rivulet R",
+            "When a file won't play, Rivulet switches to a server stream or says why",
+            "Plex servers on your home network play when your internet is down",
+            "Dolby Vision stays on when your preferred audio track isn't the first one. @andreiborisov",
+            "What's On no longer freezes on large guides, and shows every channel",
+            "Rivulet no longer asks for keychain access over and over",
+            "Updated AetherEngine to 7.69.0",
+        ]),
+        ("1.3.1 (129)", [
+            "New: Watch Together. Start or join a room and watch in sync with friends",
+            "Subtitles follow your Subtitles setting, not a track Plex has selected",
+            "Auto quality no longer drops to 720p on a very fast connection",
+        ]),
+        ("1.3.1 (128)", [
+            "Home can show your favorite Live TV channels",
+            "Library sorting matches Apple TV, New Episodes included",
+            "Libraries remember the Unwatched filter",
+            "The Home hero follows the rows you show on Home",
+            "Delete shows up again on a remote connection",
+            "Plex's dashboard, Tautulli and webhooks show which device is playing",
+            "Fixed finding some Plex servers",
+            "Updated AetherEngine to 7.66.1",
+        ]),
+        ("1.3.0 (127)", [
+            "Updated AetherEngine to 7.62.1",
+            "Fixed watch progress reporting through credits, reloads and episode changes",
+            "Photos fixes",
+            "French: fixed the Play and Continue Watching labels",
+        ]),
         ("1.3.0 (126)", [
             "Photos, with favorites, slideshows, photo info, a map and a memories row",
             "Improved search to find more matches, genres, and people",

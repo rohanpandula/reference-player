@@ -17,10 +17,15 @@ enum MacRoute: Hashable {
     case folder(MediaLibrary, folder: MediaItemRef, title: String)
     /// One of a photo library's memories, as a flat grid.
     case photoMemory(MediaLibrary, PhotoMemory)
+    /// A photo library's located photos on a map.
+    case photoMap(MediaLibrary)
     /// A cast or crew member; `providerID` is the server whose artwork URL the portrait is.
     case person(MediaPerson, providerID: String)
     /// Live TV's scheduled and finished recordings.
     case liveRecordings
+    case album(MusicAlbum)
+    case artist(MusicArtist)
+    case musicPlaylist(MusicPlaylist)
 }
 
 extension MacRoute {
@@ -30,10 +35,14 @@ extension MacRoute {
         case .detail(let item): item.ref.providerID
         case .hub(let hub): hub.providerID
         case .playlist(let playlist): playlist.item.ref.providerID
-        case .library(let library), .photos(let library, _, _), .folder(let library, _, _), .photoMemory(let library, _):
+        case .library(let library), .photos(let library, _, _), .folder(let library, _, _), .photoMemory(let library, _),
+             .photoMap(let library):
             library.providerID
         case .person(_, let providerID): providerID
         case .liveRecordings: ""
+        case .album(let album): album.ref.providerID
+        case .artist(let artist): artist.ref.providerID
+        case .musicPlaylist(let playlist): playlist.ref.providerID
         }
     }
 }
@@ -41,18 +50,21 @@ extension MacRoute {
 /// A row of the window's sidebar. Selecting one swaps the detail column's stack.
 enum MacSidebarItem: Hashable {
     case home
+    case discover
     case search
     case liveTV
     case favorites
     case library(MediaLibrary)
     case playlists(providerID: String)
+    /// One of a music library's destinations.
+    case music(MediaLibrary, MusicLibraryDestination)
 }
 
 extension MacSidebarItem {
     /// The server this row lists, nil for the rows that span them.
     var providerID: String? {
         switch self {
-        case .library(let library): library.providerID
+        case .library(let library), .music(let library, _): library.providerID
         case .playlists(let providerID): providerID
         default: nil
         }
@@ -62,24 +74,47 @@ extension MacSidebarItem {
     var storageKey: String {
         switch self {
         case .home: "home"
+        case .discover: "discover"
         case .search: "search"
         case .liveTV: "live-tv"
         case .favorites: "favorites"
         case .library(let library): "library:\(library.providerID)|\(library.id)"
         case .playlists(let providerID): "playlists:\(providerID)"
+        case .music(let library, let destination): "music:\(library.providerID)|\(library.id)|\(destination.storageKey)"
         }
     }
 
     /// The row a stored key names, or nil while the libraries it points at have not loaded.
-    static func restore(_ key: String, libraries: [MediaLibrary]) -> MacSidebarItem? {
+    static func restore(_ key: String, libraries: [MediaLibrary], musicLibraries: [MediaLibrary] = []) -> MacSidebarItem? {
         switch key {
         case "home": return .home
+        case "discover": return .discover
         case "search": return .search
         case "live-tv": return .liveTV
         case "favorites": return .favorites
         default:
+            if key.hasPrefix("music:") {
+                let parts = key.dropFirst("music:".count).split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+                guard parts.count == 3, let destination = MusicLibraryDestination.categories.first(where: { $0.storageKey == parts[2] }),
+                      let library = musicLibraries.first(where: { $0.providerID == parts[0] && $0.id == parts[1] }) else { return nil }
+                return .music(library, destination)
+            }
             if key.hasPrefix("playlists:") { return .playlists(providerID: String(key.dropFirst("playlists:".count))) }
             return libraries.first { "library:\($0.providerID)|\($0.id)" == key }.map(MacSidebarItem.library)
+        }
+    }
+}
+
+extension MusicLibraryDestination {
+    /// The destination as a string, for window restoration. Genres are not a sidebar row.
+    var storageKey: String {
+        switch self {
+        case .recentlyAdded: "recent"
+        case .playlists: "playlists"
+        case .artists: "artists"
+        case .albums: "albums"
+        case .songs: "songs"
+        case .genre(let genre): "genre:\(genre.id)"
         }
     }
 }
@@ -191,6 +226,11 @@ enum MacSettingsKeys {
     static let showPlaylists = "macShowPlaylists"
     /// Shared with tvOS and iOS (iCloud synced).
     static let showFavorites = "showFavoritesTab"
+}
+
+extension PlexSession {
+    /// The sidebar's Discover row and its Go menu item: TMDB's rows, offered with Plex signed in, as on tvOS.
+    var showsDiscover: Bool { isSignedIn }
 }
 
 extension BrowseStore {

@@ -59,7 +59,7 @@ final class RootShellViewController: UIViewController {
         }
     }
 
-    /// The profile panel is up: the sidebar folds to its pill, which names the user.
+    /// The profile panel is up: the sidebar folds to its pill, which reads "Switch Profile".
     var profilePanelOpen = false {
         didSet {
             guard profilePanelOpen != oldValue, isViewLoaded else { return }
@@ -114,10 +114,19 @@ final class RootShellViewController: UIViewController {
         sidebar.view.isUserInteractionEnabled = false
         if let pendingSections { sidebar.setSections(pendingSections) }
 
+        // Above the content and the sidebar; a presented player covers it.
+        let loadingPill = LoadingPillView()
+        loadingPill.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(loadingPill)
+        NSLayoutConstraint.activate([
+            loadingPill.topAnchor.constraint(equalTo: view.topAnchor, constant: 40),
+            loadingPill.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+        ])
+
         sidebar.onTabSelected = { [weak self] tab in
             guard let self else { return }
             // The profile row opens the switcher; it has no content to mount.
-            if tab == .account { self.onTabChange?(tab); return }
+            if tab == .account || tab == .watchTogether { self.onTabChange?(tab); return }
             // Now Playing presents over everything; the tab stays where it is.
             if tab == .nowPlaying {
                 self.collapseSidebar()

@@ -18,6 +18,9 @@ import Sentry
 struct RivuletApp: App {
     init() {
         HostPlatform.installUIKit()
+        AetherPlayer.discardsKeptCacheInBackground()
+        MusicHost.installTV()
+        PlexAPI.setPlayerTitle(UIDevice.current.name)
         StartupTimer.arm()
         StartupTimer.mark("RivuletApp.init")
         // Other servers' library settings belong to their own users, so they load with the sign-in.
@@ -39,10 +42,11 @@ struct RivuletApp: App {
         // before any read. An explicit user choice still wins.
         UserDefaults.standard.register(defaults: ["showHomeHero": true])
         SkipLengthKeys.migrateLegacyKeys()
-        // Reference Player defaults only; use the existing FEL and Height Speakers UI.
-        // Register before settleFELDefault so fresh and existing installs agree.
+        // Reference Player defaults only; the Dolby Vision and Height Speakers rows are upstream's.
+        // Register before the first read of the Dolby Vision setting.
         PrivatePlaybackDefaults.register()
         PrivateLaunch.startFormatIndex()
+        OpenSourceLicenses.linksLibTrueHD = AetherPlayer.buildsHeightAudio
         // Every surface is dark artwork, so menus, popups and alerts stay dark in Light mode
         // too; Settings alone follows the system. On the window: SwiftUI's preferredColorScheme
         // never reached UIKit's presented popups.
@@ -51,7 +55,6 @@ struct RivuletApp: App {
             let window = note.object as? UIWindow
             MainActor.assumeIsolated { window?.overrideUserInterfaceStyle = .dark }
         }
-        AetherPlayer.settleFELDefault(existingInstall: PlexAuthManager.shared.hasCredentials || JellyfinSession.account != nil)
         // Start the path monitor now; its first reading arrives after a delay.
         _ = NetworkPathMonitor.shared
 
@@ -71,6 +74,13 @@ struct RivuletApp: App {
         }
         JellyfinSession.onChanged = { ServerDataStore.shared.reload() }
         EmbySession.onChanged = { ServerDataStore.shared.reload() }
+        // The queue reports progress and streams with whichever user is current.
+        let stopMusicForUserSwitch = {
+            MusicQueue.shared.stop()
+            MusicQueue.shared.clear()
+        }
+        JellyfinSession.onWillSwitchUser = stopMusicForUserSwitch
+        EmbySession.onWillSwitchUser = stopMusicForUserSwitch
         OtherServerKind.installLiveSessionClosers()
         PlexUserProfileManager.onProfileChanged = {
             // The queue reports progress with whichever token is current.
@@ -145,6 +155,7 @@ struct RivuletApp: App {
             if SetupLandingViewController.hasAnySource { UserDefaults.standard.set(true, forKey: "setupComplete") }
         }
         CloudSync.shared.start()
+        TipJar.start()
     }
 
     #if !DEBUG
@@ -166,11 +177,7 @@ struct RivuletApp: App {
         // AppHangContext as the user navigates and plays. See RIVULET-41.
         // Already on the main actor here, so no hop.
         AppHangContext.setScreen("launch")
-
-        Task { @MainActor in
-            try? await Task.sleep(for: .seconds(60))
-            SettingsUsageTelemetry.sendIfDue()
-        }
+        MemoryDiagnostics.start()
     }
     #endif
 

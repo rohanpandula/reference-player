@@ -50,7 +50,7 @@ final class SettingsPageViewController: UIViewController, SidebarTabReselecting 
         super.viewDidLoad()
         view.backgroundColor = .clear
 
-        rebuildRows()
+        rows = currentRows()
 
         // Row metrics measured off tvOS Settings at 4K: 80pt pitch, a 66.5pt
         // capsule, 13.5pt between capsules. 72 + 8 spacing gives the same 80pt
@@ -67,7 +67,11 @@ final class SettingsPageViewController: UIViewController, SidebarTabReselecting 
         section.contentInsets = NSDirectionalEdgeInsets(top: 12, leading: 24, bottom: 24, trailing: 24)
         // Insets from the bounds, not the safe area: the container places the pane.
         section.contentInsetsReference = .none
-        let layout = UICollectionViewCompositionalLayout(section: section)
+        // Apple's leading caption takes 44.5 pt above the first row, not a full 80 pt slot.
+        let layout = UICollectionViewCompositionalLayout { [weak self] _, _ in
+            section.contentInsets.top = self?.rows.first?.isHeader == true ? 12 - 35.5 : 12
+            return section
+        }
 
         collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
         collectionView.backgroundColor = .clear
@@ -172,16 +176,15 @@ final class SettingsPageViewController: UIViewController, SidebarTabReselecting 
         return rows[..<index].last(where: \.isHeader)?.id
     }
 
-    /// Rebuild the row models for this page from current manager/UserDefaults
-    /// state. Falls back to a single focusable placeholder for empty pages so
+    /// The row models for this page from current manager/UserDefaults state.
+    /// Falls back to a single focusable placeholder for empty pages so
     /// focus always has a target (never a focusless page).
-    private func rebuildRows() {
-        rows = SettingsContent.rows(for: page)
-        if rows.isEmpty {
-            rows = [SettingsRowItem(id: "placeholder_\(page)",
-                                    title: "\(page.title) — coming soon",
-                                    kind: .action(destructive: false, handler: { _ in }))]
-        }
+    private func currentRows() -> [SettingsRowItem] {
+        let rows = SettingsContent.rows(for: page)
+        guard rows.isEmpty else { return rows }
+        return [SettingsRowItem(id: "placeholder_\(page)",
+                                title: "\(page.title) — coming soon",
+                                kind: .action(destructive: false, handler: { _ in }))]
     }
 
     /// Re-apply the dimmed state of every visible row after a toggle, since one
@@ -217,18 +220,25 @@ final class SettingsPageViewController: UIViewController, SidebarTabReselecting 
     func reloadRows() {
         let oldIDs = rows.map(\.id)
         let focusedID = focusedIndexPath.flatMap { oldIDs.indices.contains($0.item) ? oldIDs[$0.item] : nil }
-        rebuildRows()
-        let newIDs = rows.map(\.id)
-        guard let collectionView else { return }
+        let newRows = currentRows()
+        let newIDs = newRows.map(\.id)
+        guard let collectionView else {
+            rows = newRows
+            return
+        }
         // Rows that moved (Home Rows: a toggle sends its row across "Hidden
         // from Home") move as cells, so focus moves with the focused one. A
         // full reload left focus on the old index, which could be a header.
         guard oldIDs != newIDs, Set(oldIDs).count == oldIDs.count, Set(newIDs).count == newIDs.count else {
+            rows = newRows
             collectionView.reloadData()
             return
         }
         let path: (Int) -> IndexPath = { IndexPath(item: $0, section: 0) }
         collectionView.performBatchUpdates({
+            // Swapped inside the update: a list with a load pending reads its
+            // count first, and that count has to be the old one.
+            rows = newRows
             collectionView.deleteItems(at: oldIDs.indices.filter { !newIDs.contains(oldIDs[$0]) }.map(path))
             collectionView.insertItems(at: newIDs.indices.filter { !oldIDs.contains(newIDs[$0]) }.map(path))
             for (from, id) in oldIDs.enumerated() {
@@ -282,6 +292,9 @@ extension SettingsPageViewController: UICollectionViewDataSource, UICollectionVi
         // A long-press just fired its menu; swallow the trailing Select so it
         // doesn't also toggle the row.
         if reorder.swallowsNextSelect { reorder.swallowsNextSelect = false; return }
+        // While a row moves, Select drops it, whichever of this callback and the drop
+        // recognizer sees the press first; it must never toggle the moving row.
+        if reorder.isMoving { reorder.drop(swallowingSelect: false); return }
         let item = rows[indexPath.item]
         switch item.kind {
         case .navigation(let target), .navigationValue(let target, _):

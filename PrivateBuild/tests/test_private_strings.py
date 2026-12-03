@@ -59,22 +59,22 @@ class CheckPrivateStringsTests(unittest.TestCase):
         self.assertIn("private 'Check Keys' is headed for Localizable", self.run_check().stderr)
 
     def test_a_hook_line_in_an_upstream_file_is_held_to_the_private_table(self):
-        path = "Rivulet/Views/Player/UIKit/PlayerInfoPaneViews.swift"
+        path = "Rivulet/Views/Settings/UIKit/SettingsPageModels.swift"
         lines = (REPO / path).read_text().splitlines()
-        hook = 1 + next(i for i, line in enumerate(lines) if 'case .dualLayer: String(localized:' in line)
-        upstream = 1 + next(i for i, line in enumerate(lines) if 'String(localized: "HDR10 Base Layer")' in line)
-        self.data(path, {"Localizable": [self.entry("HDR10 Base Layer", upstream)]})
+        hook = 1 + next(i for i, line in enumerate(lines) if 'String(localized: "Upstream Release History"' in line)
+        upstream = 1 + next(i for i, line in enumerate(lines) if 'title: "Licenses & Legal"' in line)
+        self.data(path, {"Localizable": [self.entry("Licenses & Legal", upstream)]})
         self.assertEqual(0, self.run_check().returncode, "upstream's own literal stays on upstream's table")
-        self.data(path, {"Localizable": [self.entry("Dual Layer (FEL)", hook)]})
-        self.assertIn(f"{path}:{hook}: private 'Dual Layer (FEL)' is headed for Localizable", self.run_check().stderr)
+        self.data(path, {"Localizable": [self.entry("Upstream Release History", hook)]})
+        self.assertIn(f"{path}:{hook}: private 'Upstream Release History' is headed for Localizable", self.run_check().stderr)
 
     def test_a_key_missing_from_the_catalog_fails(self):
         self.edit(lambda tables: tables["Private"].append(self.entry("A New Private Row", 31)))
         self.assertIn("lacks 'A New Private Row'", self.run_check().stderr)
 
     def test_a_key_nothing_uses_fails(self):
-        # Untranslated, a sync drops it; translated (Height Speakers has German), a sync marks it stale.
-        for key in ("Check Keys", "Height Speakers", "Reference Player needs %@ Server %lld.%lld.%lld or newer."):
+        # Untranslated, a sync drops it; translated (Upstream Release History has German), a sync marks it stale.
+        for key in ("Check Keys", "Upstream Release History", "Reference Player needs %@ Server %lld.%lld.%lld or newer."):
             with self.subTest(key=key):
                 self.setUp()
                 self.edit(lambda tables: tables.__setitem__("Private", [e for e in tables["Private"] if e["key"] != key]))

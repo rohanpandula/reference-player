@@ -24,7 +24,6 @@ enum PrivateSettings {
     /// `SettingsPage.title`
     static func title(for page: SettingsPage) -> String {
         switch page {
-        case .heightSpeakersPicker: return String(localized: "Height Speakers", table: "Private")
         case .homeAssistant: return String(localized: "Home Assistant", table: "Private")
         case .formatTags: return String(localized: "Format Tags", table: "Private")
         case .metadataKeys: return String(localized: "Discover and Scores", table: "Private")
@@ -35,7 +34,6 @@ enum PrivateSettings {
     /// `SettingsDescriptorStore.pageInfo(for:)`
     static func pageInfo(for page: SettingsPage) -> (icon: String, color: UIColor) {
         switch page {
-        case .heightSpeakersPicker: return ("hifispeaker.2", .systemCyan)
         case .homeAssistant: return ("house.fill", .systemTeal)
         case .formatTags: return ("tag.fill", .systemIndigo)
         case .metadataKeys: return ("key.horizontal.fill", .systemGreen)
@@ -46,7 +44,6 @@ enum PrivateSettings {
     /// `SettingsContent.allRows(for:)`
     static func rows(for page: SettingsPage) -> [SettingsRowItem] {
         switch page {
-        case .heightSpeakersPicker: return heightSpeakersPicker
         case .homeAssistant: return homeAssistant
         case .formatTags: return formatTags
         case .metadataKeys: return metadataKeys
@@ -76,35 +73,7 @@ enum PrivateSettings {
         ]
     }
 
-    /// Playback page, Home Theater, after Upscale SD and 720p.
-    static var homeTheaterRows: [SettingsRowItem] {
-        [
-            // Built here rather than through SettingsContent's private `toggle` helper; the same row.
-            SettingsRowItem(id: "dolbyVisionFEL", verbatim: String(localized: "Dolby Vision FEL", table: "Private"), kind: .toggle(
-                get: { SettingsStore.bool(AetherPlayer.dolbyVisionFELKey, default: false) },
-                set: { SettingsStore.setBool(AetherPlayer.dolbyVisionFELKey, $0) }
-            )),
-            SettingsRowItem(id: "heightSpeakers", verbatim: String(localized: "Height Speakers", table: "Private"),
-                            kind: .navigationValue(.heightSpeakersPicker, value: { heightSpeakers.isEmpty ? String(localized: "Off") : heightSpeakers })),
-        ]
-    }
-
     // MARK: Pages
-
-    /// "" is Off; the rest are the layouts the engine renders heights into.
-    private static var heightSpeakersPicker: [SettingsRowItem] {
-        ["", "5.1.2", "5.1.4", "7.1.2", "7.1.4", "9.1.6"].map { layout in
-            SettingsRowItem(id: "hs_\(layout.isEmpty ? "off" : layout)", verbatim: layout.isEmpty ? String(localized: "Off") : layout,
-                            kind: .selectable(isSelected: { heightSpeakers == layout }, value: { nil }, handler: { vc in
-                SettingsStore.setString(AetherPlayer.heightSpeakersKey, layout)
-                (vc as? SettingsPageViewController)?.onPop?()
-            }))
-        }
-    }
-
-    private static var heightSpeakers: String {
-        SettingsStore.string(AetherPlayer.heightSpeakersKey, default: "")
-    }
 
     /// Reference Player: FEL/MEL and lossless-Atmos badges from the pre-computed format index
     /// (RivuletCore/Integrations/FormatIndex.swift, built by PrivateBuild/tools/format-index).
@@ -234,10 +203,6 @@ enum PrivateSettings {
     // MARK: Description panel (merged into `SettingsDescriptorStore.descriptors`)
 
     static let descriptors: [String: SettingDescriptor] = [
-        "heightSpeakers": SettingDescriptor(
-            icon: "hifispeaker.2",
-            verbatim: String(localized: "Keeps the height channels of object-based soundtracks, lossless over HDMI. Off plays 7.1 without them. Some soundtracks need 7.1.4 or 9.1.6.", table: "Private")
-        ),
         "formatTags": SettingDescriptor(
             icon: "tag.fill",
             verbatim: String(localized: "Names what a server cannot: whether a Dolby Vision Profile 7 file is FEL or MEL, read from an index built from your library files. Also names lossless Atmos as TrueHD Atmos.", table: "Private")
@@ -293,10 +258,6 @@ enum PrivateSettings {
         "mk_check": SettingDescriptor(
             icon: "checkmark.seal",
             verbatim: String(localized: "Asks each service once whether it accepts your key, and says what each answered: accepted, refused, or not checked because the service was busy or out of reach.", table: "Private")
-        ),
-        "dolbyVisionFEL": SettingDescriptor(
-            icon: "4k.tv",
-            verbatim: String(localized: "Plays the full Dolby Vision Profile 7 layer on a Dolby Vision TV, without AirPlay or Picture in Picture. Off plays it as 8.1.", table: "Private")
         ),
     ]
 }
