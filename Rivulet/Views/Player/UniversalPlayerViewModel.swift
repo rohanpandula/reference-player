@@ -887,8 +887,9 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
     var plexTranscodeStop: (String, String, String) async -> Void = {
         await PlexNetworkManager.shared.stopTranscodeSession(serverURL: $0, authToken: $1, sessionId: $2)
     }
+    /// Runs once the stop report is answered. A server slow to show it in its hubs is covered
+    /// by `PlexDataStore`'s rechecks, so nothing waits here.
     var plexPlaybackRefresh: () async -> Void = {
-        try? await Task.sleep(for: .seconds(2))
         NotificationCenter.default.post(name: .plexDataNeedsRefresh, object: nil)
     }
     var playbackRouteStart: (UniversalPlayerViewModel, PlaybackPlan, TimeInterval?) async throws -> Void = {
@@ -5139,9 +5140,8 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
             generatedSubtitlesPickedOn = metadata.ratingKey
             return
         }
-        TrackIntentStore.subtitleIntent = .afterPick(
-            id.flatMap { id in subtitleTracks.first { $0.id == id } },
-            replacing: TrackIntentStore.effectiveSubtitleIntent, audioLanguage: playingAudioLanguage)
+        TrackIntentStore.savePick(
+            id.flatMap { id in subtitleTracks.first { $0.id == id } }, audioLanguage: playingAudioLanguage)
     }
 
     // MARK: - Subtitle Search
@@ -5194,8 +5194,7 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
             guard let arrived else {
                 return showCompatibilityNotice(PlaybackNotice(title: String(localized: "Subtitles Didn't Arrive"), symbol: "captions.bubble"))
             }
-            TrackIntentStore.subtitleIntent = .afterPick(
-                arrived, replacing: TrackIntentStore.effectiveSubtitleIntent, audioLanguage: playingAudioLanguage)
+            TrackIntentStore.savePick(arrived, audioLanguage: playingAudioLanguage)
             tracks.subtitle = .track(arrived.id)
             hideCompatibilityNotice()
             enqueueStreamWork { vm in

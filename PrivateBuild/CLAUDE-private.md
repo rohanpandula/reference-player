@@ -6,7 +6,7 @@ say lives here. Where this file and `CLAUDE.md` (or `README.md`) disagree, this 
 fork. The folder and symbol names (`PrivateBuild/`, `PrivateSettings`, `Private.xcstrings`) are the
 overlay's historical names; they mean "this fork's", not "secret".
 
-This tree is upstream Rivulet `v1.4.0-137` (`e8515009bf29303666bf49fb9029022906c94ccf`), merged 2026-12-02, plus this fork's overlay.
+This tree is upstream Rivulet `v1.4.0-138` (`d6e7c70fe174c376e5fa6a4fed1e76696c2de141`), merged 2026-12-03, plus this fork's overlay.
 
 ## What Reference means for changes
 

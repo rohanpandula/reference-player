@@ -206,6 +206,11 @@ the test catches it. Add the page's rows and descriptions to `PrivateSettingsRow
   and one name in `WatchTogetherTests`. `MusicGaplessTests`' shuffle test failed in one full run and passed in the next:
   it is upstream's and depends on a random order. The simulator on this Mac is named
   `Apple TV 4K (3rd generation) (at 1080p)`, so `check.py`'s test step needs that name or its id.
+- `v1.4.0-138`, merged 2026-12-03 with `sync.py`: 17 upstream commits, 54 files, no conflict, no pin
+  moved. One allowlist line in `verify.py` for upstream's new `AppAttestClientTests`. Upstream fixed
+  `EmbySettingsTests` itself, so that fork edit is gone. Lesson from this sync: the 137 merge was
+  first made on a local `main` 44 commits behind GitHub's and had to be merged again onto it. Run
+  `git fetch origin` and compare `main` with `origin/main` before `sync.py`.
 - 2026-11-11: `sync.py`, `check.py` and `footprint.py` took over the mechanical steps; rehearsed on
   synthetic releases. The same day an adversarial review broke them in a clone; the
   fixes (nothing changes before the merge is certain, the must-equal list only asserts, markers fail

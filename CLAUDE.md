@@ -273,7 +273,7 @@ retroactive conformance.
 
 ### Mac app (native, `RivuletMac/`)
 
-Scheme `Rivulet Mac`, macOS 26+, SwiftUI + AppKit, sandboxed. Same parity rule
+Scheme `Rivulet Mac`, macOS 27+ (App Attest, so Discover, needs 27 on a Mac), SwiftUI + AppKit, sandboxed. Same parity rule
 as the other apps (no Downloads). It reads the same `RivuletCore/Client`
 stores as iOS; only `RivuletMac/Player/AetherPlayer.swift` imports AetherEngine
 (a third adapter, so a mapping fix lands in three files until it moves to core).
@@ -816,10 +816,13 @@ functions over those signals in the same file (`cost`, `chooseSlot`, `choose`,
   or on a macOS bench** (swiftc the two pure files plus a small `main.swift`;
   the Mac's Vision returns real maps), never in the simulator.
 - **Vision and drawing run on `ContinueWatchingCardCache`'s own serial queue
-  (`offPool`), never in a `Task`.** On Swift's cooperative pool a few cards'
+  (`ContinueWatchingCardCompositor.offPool`; that file extends the compositor),
+  never in a `Task`.** On Swift's cooperative pool a few cards'
   analysis held every thread of a 3-core Apple TV (2nd-gen 4K), and image
   loads and Plex requests queued behind it: Home stayed empty on some
-  launches. The simulator has the Mac's cores and never shows it.
+  launches. The simulator has the Mac's cores and never shows it. Top Shelf's
+  composites (`TopShelfComposer`) run on the same queue, one at a time with the
+  cards.
 - **Tune the weights, never special-case a title.** A bad placement is fixed in
   `subjectWeight`, `faceWeight`, `travelWeight`, `comfortableLuma` or
   `trailingCost`, with the still added as a test case. A per-title exception fixes
@@ -860,9 +863,16 @@ transport changes and ticks and supply the send; do not put a timing rule in a p
 **Changing watch state must repaint.** `.plexDataNeedsRefresh` is the live
 channel; all three UIKit surfaces observe it. Post it after the server call.
 The old optimistic path (`PlexDataStore.updateItemWatchStatus`,
-`.episodeWatchedStatusChanged`) is deleted; don't revive it, and don't
-reintroduce optimistic Continue Watching mutation from a shelf (reverted in
-`90bfd2b` for focus reasons).
+`.episodeWatchedStatusChanged`) is deleted; don't revive it.
+
+**A Continue Watching card is hidden ahead of the server only when nothing follows
+it** (`WatchStateRouting.leavesNoSuccessor`): Remove, and Mark as Watched on anything
+but an episode. tvOS hides with a batch delete
+(`PlexHomeViewController.hideFromContinueWatching`; a crossfade reload under focus is
+what `90bfd2b` reverted), iOS and Mac in `BrowseStore`. The hide lifts after the
+refetch, so a card the server kept comes back. An episode's card waits for the
+server and becomes the next episode in one change. Never guess a successor or
+rewrite the row from the player's position.
 
 **The server counts a finished play itself.** PMS marks a title watched, clears its
 resume point and adds a play once a timeline passes its played threshold or first
@@ -879,6 +889,21 @@ over a second on the server) is fetched once a session for the hero's fallback, 
 each library's own hubs are refreshed by that library's page. A library or
 drill-in page that is off screen defers its refresh to `viewDidAppear`
 (`needsWatchStateRefresh`).
+
+**Continue Watching is fetched alone, and nothing sits between that fetch and the
+repaint.** `PlexDataStore.pollContinueWatching` (the selected Plex server, plus
+`ServerDataStore.refreshContinueWatching` for the others) runs every 30 s, at 2, 5,
+13 and 28 s after playback, when the player starts to close, and when the sidebar
+opens, a detail page closes, Home appears or the app comes forward (one fetch per
+10 s for those). Polling is off while a player is open, and the TV button leaves it open, so
+`refreshTopShelfBehindPlayer` fetches once on the way to the background or Top Shelf stays
+as it was before that title. iOS and Mac: `BrowseStore.refreshContinueWatching`. Project Home
+before Top Shelf and never await `TopShelfFeed.refresh()` in a fetch: it composes up
+to ten cards with artwork downloads and a Vision pass each, and the row used to wait
+on that. These fetches overlap, and `AnswerOrder` (RivuletCore) decides which answer
+stands in all three stores: the row asked for last, whichever answers last. Do not
+drop an answer because a newer fetch has begun (it may never answer), and do not await
+another server's row from the selected server's path (one that is down holds it).
 
 ### Content margin and tile grid
 
@@ -1311,7 +1336,7 @@ xcodebuild test -scheme Rivulet -destination 'platform=tvOS Simulator,name=Apple
 
 Most tests live in `RivuletTests/Unit/` (mirrors `Rivulet/` roughly by feature — Parsers, Playback, Player, Preferences, Services, Siri, etc.), with shared fixtures/mocks in `RivuletTests/Fixtures/`, `RivuletTests/Helpers/`, `RivuletTests/Mocks/`. A few sit at the `RivuletTests/` root (`PlexDeviceDecodingTests.swift`).
 
-**Building requires full Xcode** (not just Command Line Tools) since it's tvOS. There is still no CI test run — run tests locally. CI is split across two systems: `codemagic.yaml` archives and publishes to TestFlight on tag push (one `vX.Y.Z-<build>` tag starts the tvOS, iOS and macOS workflows; tvOS and iOS IPAs attach to one GitHub release as `Rivulet.ipa` and `Rivulet-iOS.ipa`), and `.github/workflows/` holds the SwiftLint gate, two Claude review/mention bots, an Aether pin guard, and three build checks (`build-ios.yml`, `build-mac.yml`, `build-tvos-core.yml`). The build checks are manual (`workflow_dispatch`) since 2026-11-30: the hosted `xcode-27` runner was often not acquired in time and failed runs that never built. So a change to `RivuletCore/**` or the project file must be built locally for all three apps before it merges. Signing and archives stay on Codemagic.
+**Building requires full Xcode** (not just Command Line Tools) since it's tvOS. There is still no CI test run — run tests locally. CI is split across two systems: `codemagic.yaml` archives and publishes to TestFlight on tag push (one `vX.Y.Z-<build>` tag starts the tvOS, iOS and macOS workflows; tvOS and iOS IPAs attach to one GitHub release as `Rivulet.ipa` and `Rivulet-iOS.ipa`), and `.github/workflows/` holds the SwiftLint gate, two Claude review/mention bots, an Aether pin guard, and three build checks (`build-ios.yml`, `build-mac.yml`, `build-tvos-core.yml`). The build checks are manual (`workflow_dispatch`) since 2026-11-30: the hosted `xcode-27` runner was often not acquired in time and failed runs that never built. So a change to `RivuletCore/**` or the project file must be built locally for all three apps before it merges. `build-your-own.yml` is for users: it builds an unsigned tvOS IPA with the self-build options in their fork, and refuses to run in this repo. Signing and archives stay on Codemagic.
 
 **One Xcode everywhere: `codemagic.yaml`'s `xcode:` pin.** Both build checks read it, and it must equal the Xcode you build with locally (27.2 today). When you upgrade local Xcode, bump the pin in the same commit (and the checks' `runs-on` image on a major). The type checker is the reason: a newer compiler accepts expressions an older one gives up on ("unable to type-check this expression in reasonable time"), so a mismatch passes every local build and breaks CI after the push. It happened twice before the pin (`e602163`, the favorites sort in `LiveTVDataStore`).
 

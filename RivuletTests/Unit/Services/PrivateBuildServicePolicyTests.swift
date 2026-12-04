@@ -69,7 +69,7 @@ final class PrivateBuildServicePolicyTests: XCTestCase {
 
         let url = try XCTUnwrap(PlexNetworkManager.shared.buildPlaybackDirectPlayURL(
             serverURL: "http://plex.local:32400", authToken: "tok", partKey: "/library/parts/1/0/file.mkv"))
-        XCTAssertTrue(url.absoluteString.contains("X-Plex-Product=Reference%20Player"), url.absoluteString)
+        XCTAssertTrue(url.absoluteString.contains("X-Plex-Product=Reference%20Video%20Player"), url.absoluteString)
         let query = try XCTUnwrap(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems)
         XCTAssertEqual(query.first { $0.name == "X-Plex-Product" }?.value, "Reference Video Player")
 

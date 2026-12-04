@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 from typing import Optional
 
-BASELINE = "e8515009bf29303666bf49fb9029022906c94ccf"  # upstream v1.4.0-137, the last upstream release merged into this fork
+BASELINE = "d6e7c70fe174c376e5fa6a4fed1e76696c2de141"  # upstream v1.4.0-138, the last upstream release merged into this fork
 LOCK = Path("Rivulet.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved")
 # Reviewed source, pinned byte for byte (sha256). These two files decide what may reach upstream's
 # Workers and where the user's own TMDB and MDBList keys may be sent. Any edit to either, a comment
@@ -300,8 +300,8 @@ STOCK_IDENTITY_ALLOWED = {
         "upstream's StoreKit product id: no such product exists under this fork's bundle ID, and tvOS has no Leave a Tip row here",
     ("RivuletCore/TipJar.swift", '"com.gstudios.rivulet.tip.medium",'): "as above",
     ("RivuletCore/TipJar.swift", '"com.gstudios.rivulet.tip.large",'): "as above",
-    ("RivuletCore/WatchTogether/WatchTogetherSession.swift", 'nonisolated static let extKey = "com.gstudios.rivulet"'):
-        "the key Watch Together's shared room messages are filed under, so rooms work with upstream's app; not this app's identity",
+    ("RivuletTests/Unit/Services/AppAttestClientTests.swift", 'private static let keychainService = "com.gstudios.rivulet.attest"'):
+        "upstream's test naming the same Keychain service as AppAttestClient.swift above",
     ("RivuletTests/Unit/Siri/PrivateDeepLinkSchemeTests.swift", 'XCTAssertNil(RivuletLink(url: URL(string: "rivulet://play/1")!))'):
         "asserts the stock scheme is refused",
 }

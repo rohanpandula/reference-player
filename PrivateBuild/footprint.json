@@ -1,6 +1,6 @@
 {
-  "baseline": "e8515009bf29303666bf49fb9029022906c94ccf",
-  "totals": {"files": 94, "added": 552, "removed": 558},
+  "baseline": "d6e7c70fe174c376e5fa6a4fed1e76696c2de141",
+  "totals": {"files": 94, "added": 550, "removed": 556},
   "files": {
     ".github/ISSUE_TEMPLATE/bug_report.yml": [1, 1],
     ".github/ISSUE_TEMPLATE/feature_request.yml": [1, 1],
@@ -72,7 +72,7 @@
     "RivuletMac/Settings/MacWhatsNew.swift": [1, 1],
     "RivuletTests/Mocks/FakeEmbyServer.swift": [1, 1],
     "RivuletTests/Unit/Emby/EmbyClientTests.swift": [1, 1],
-    "RivuletTests/Unit/Emby/EmbySettingsTests.swift": [3, 3],
+    "RivuletTests/Unit/Emby/EmbySettingsTests.swift": [1, 1],
     "RivuletTests/Unit/Jellyfin/JellyfinClientTests.swift": [1, 1],
     "RivuletTests/Unit/LiveTV/LiveTVSourceConnectorTests.swift": [2, 2],
     "RivuletTests/Unit/LiveTV/TvheadendDVRTests.swift": [1, 0],

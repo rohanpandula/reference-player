@@ -1132,7 +1132,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MACOSX_DEPLOYMENT_TARGET = 27.0;
 				MARKETING_VERSION = 1.4.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.referenceplayer;
 				PRODUCT_MODULE_NAME = Rivulet_Mac;
@@ -1169,7 +1169,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MACOSX_DEPLOYMENT_TARGET = 27.0;
 				MARKETING_VERSION = 1.4.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.example.referenceplayer;
 				PRODUCT_MODULE_NAME = Rivulet_Mac;
@@ -1225,7 +1225,7 @@
                 PRODUCT_BUNDLE_IDENTIFIER = com.example.referenceplayer.MacPlaybackTests;
                 PRODUCT_NAME = "$(TARGET_NAME)";
                 SDKROOT = macosx;
-                MACOSX_DEPLOYMENT_TARGET = 26.0;
+                MACOSX_DEPLOYMENT_TARGET = 27.0;
                 SWIFT_VERSION = 6.0;
                 SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
                 SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -1241,7 +1241,7 @@
                 PRODUCT_BUNDLE_IDENTIFIER = com.example.referenceplayer.MacPlaybackTests;
                 PRODUCT_NAME = "$(TARGET_NAME)";
                 SDKROOT = macosx;
-                MACOSX_DEPLOYMENT_TARGET = 26.0;
+                MACOSX_DEPLOYMENT_TARGET = 27.0;
                 SWIFT_VERSION = 6.0;
                 SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
                 SWIFT_APPROACHABLE_CONCURRENCY = YES;

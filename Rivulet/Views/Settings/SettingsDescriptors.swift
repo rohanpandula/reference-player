@@ -614,7 +614,7 @@ enum SettingsDescriptorStore {
         ),
         "yearInReview": SettingDescriptor(
             icon: "sparkles",
-            verbatim: String(localized: "Your year on Reference Player: what you watched most, your biggest day and when you watch.", table: "Private")
+            verbatim: String(localized: "Your year on Reference Video Player: what you watched most, your biggest day and when you watch.", table: "Private")
         ),
         "licensesLegal": SettingDescriptor(
             icon: "doc.text.fill",
