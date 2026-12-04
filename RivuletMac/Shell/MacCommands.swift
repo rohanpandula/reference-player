@@ -26,8 +26,10 @@ struct MacShellCommands: Commands {
             }
         }
         CommandGroup(after: .newItem) {
+            if WatchTogetherSession.isAvailable {
             Button("Join Watch Together…") { MacWatchTogether.askToJoin() }
                 .keyboardShortcut("j", modifiers: [.command, .shift])
+            }
         }
         CommandMenu("Go") {
             Button("Back") { history?.box.back() }

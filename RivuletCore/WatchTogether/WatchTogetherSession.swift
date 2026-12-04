@@ -25,16 +25,9 @@ nonisolated struct WatchTogetherItem: Hashable, Sendable {
 final class WatchTogetherSession: ObservableObject {
     static let shared = WatchTogetherSession()
 
-    /// The public relay permission applies to the upstream app. Builders can set their own relay.
-    private static let relays: Relays? = {
-        #if DEBUG
-        if let debug = ProcessInfo.processInfo.environment["RIVULET_OWP_RELAY"], let relays = try? Relays.at(debug) {
-            return relays
-        }
-        #endif
-        guard let address = Bundle.main.object(forInfoDictionaryKey: "WatchTogetherRelayURL") as? String else { return nil }
-        return try? Relays.at(address)
-    }()
+    /// This fork has no Watch Together: there is no relay in any build, so `isAvailable` is false,
+    /// every entry point is hidden and a room is refused before any relay is contacted.
+    private static let relays: Relays? = nil
 
     static var isAvailable: Bool { relays != nil }
 

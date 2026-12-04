@@ -966,6 +966,7 @@ private struct IOSPlexPlayerScreen: View {
                 )
             }
         } trailing: {
+            if WatchTogetherSession.isAvailable {
             Button { showsWatchTogether = true } label: {
                 Image(systemName: room.code == nil ? "person.2" : "person.2.fill")
                     .font(.body.weight(.semibold))
@@ -973,6 +974,7 @@ private struct IOSPlexPlayerScreen: View {
                     .glassEffect(.regular.interactive(), in: .circle)
             }
             .accessibilityLabel("Watch Together")
+            }
             if !session.chapters.isEmpty {
                 Button { showsChapters = true } label: {
                     Image(systemName: "list.bullet.rectangle")

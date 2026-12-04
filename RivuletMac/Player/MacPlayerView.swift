@@ -340,11 +340,13 @@ struct MacPlayerView: View {
                 .popover(isPresented: $showsDetails, arrowEdge: .top) {
                     MacPlayerDetailsPane { PlaybackDetails.sections(for: session.request, host: player.detailsHost, stats: player.advancedStats()) }
                 }
+            if WatchTogetherSession.isAvailable {
             iconButton("Watch Together", systemImage: room.code == nil ? "person.2" : "person.2.fill") {
                 showsWatchTogether.toggle()
             }
             .popover(isPresented: $showsWatchTogether, arrowEdge: .top) {
                 MacWatchTogetherPane(playback: session)
+            }
             }
             iconButton(isFullScreen ? "Exit Full Screen" : "Full Screen",
                        systemImage: isFullScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right",

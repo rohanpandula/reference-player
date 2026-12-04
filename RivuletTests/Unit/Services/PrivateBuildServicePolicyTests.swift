@@ -30,8 +30,8 @@ final class PrivateBuildServicePolicyTests: XCTestCase {
         }
     }
 
-    /// Watch Together's public relays are upstream's to use. With no relay of the builder's own
-    /// (`WatchTogetherRelayURL`), the feature is hidden and a room is refused before any relay is contacted.
+    /// Watch Together is removed from this fork: there is no relay in any build, so the feature is
+    /// hidden and a room is refused before any relay is contacted.
     @MainActor
     func testWatchTogetherRoomsAreRefused() async {
         XCTAssertFalse(WatchTogetherSession.isAvailable)

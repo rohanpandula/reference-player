@@ -134,6 +134,31 @@ HOOKS = (
     ("RivuletCore/WatchTogether/WatchTogetherSession.swift", "func makeParty(",
      r"guard\s+let\s+relays\s*=\s*Self\.relays\s+else\s*\{\s*throw\b",
      "Watch Together opens rooms on relays whose permission is upstream's"),
+    # Watch Together is removed from this fork for good: each place a person could reach it stays hidden.
+    ("Rivulet/Views/TVNavigation/TVSidebarView.swift", None,
+     r"showWatchTogether:\s*showWatchTogetherTab\s*&&\s*WatchTogetherSession\.isAvailable",
+     "the Apple TV sidebar shows Watch Together again"),
+    ("Rivulet/Views/TVNavigation/UIKit/ShellSidebarViewController.swift", None,
+     r"showWatchTogether:\s*flag\(\"showWatchTogetherTab\",\s*default:\s*true\)\s*&&\s*WatchTogetherSession\.isAvailable",
+     "the Apple TV sidebar shows Watch Together again"),
+    ("Rivulet/Views/Player/PlayerContainerViewController.swift", None,
+     r"rail\.setWatchTogetherAvailable\(WatchTogetherSession\.isAvailable\)",
+     "the Apple TV player shows the Watch Together button again"),
+    ("Rivulet/Views/Settings/UIKit/SettingsPageModels.swift", None,
+     r"showWatchTogether:\s*WatchTogetherSession\.isAvailable\s*&&",
+     "Settings > Sidebar lists a Watch Together row again"),
+    ("RivuletiOS/Settings/IOSAccountView.swift", None,
+     r"if\s+plex\.isSignedIn,\s*WatchTogetherSession\.isAvailable\s*\{",
+     "the iPhone Account sheet shows Watch Together again"),
+    ("RivuletiOS/Plex/IOSPlexPlayerView.swift", None,
+     r"if\s+WatchTogetherSession\.isAvailable\s*\{\s*Button\s*\{\s*showsWatchTogether\s*=\s*true",
+     "the iPhone player shows the Watch Together button again"),
+    ("RivuletMac/Shell/MacCommands.swift", None,
+     r"if\s+WatchTogetherSession\.isAvailable\s*\{\s*Button\(\"Join Watch Together",
+     "the Mac File menu shows Join Watch Together again"),
+    ("RivuletMac/Player/MacPlayerView.swift", None,
+     r"if\s+WatchTogetherSession\.isAvailable\s*\{\s*iconButton\(\"Watch Together\"",
+     "the Mac player shows the Watch Together button again"),
     ("RivuletCore/Playback/PlaybackDetails.swift", "init?(sourceProfile:",
      r"if\s+sourceProfile\s*==\s*7,\s*!convertedTo81,\s*onSoftwareRoute,\s*dualLayerRouteTaken\s*\?\?\s*!needsRouteEvidence\s*\{\s*self\s*=\s*\.dualLayer\s*\}",
      "the Details pane never says Dual Layer for a composed FEL picture"),
@@ -526,8 +551,12 @@ def verify(root: Path, require_signing: bool = False,
     policy = without_comments(read("RivuletCore/Config/PrivateBuildPolicy.swift"))
     check(bool(re.search(r"static\s+let\s+allowsUpstreamHostedServices\s*=\s*false\b", policy)),
           "Upstream hosted services must remain disabled for this separately signed fork")
-    check(".public()" not in without_comments(read("RivuletCore/WatchTogether/WatchTogetherSession.swift")),
+    watch_together = without_comments(read("RivuletCore/WatchTogether/WatchTogetherSession.swift"))
+    check(".public()" not in watch_together,
           "Watch Together must not use the public relays (the relay permission is upstream's)")
+    check(bool(re.search(r"private\s+static\s+let\s+relays:\s*Relays\?\s*=\s*nil\b", watch_together))
+          and "Relays.at(" not in watch_together,
+          "Watch Together is removed from this fork: WatchTogetherSession.relays must stay nil in every build")
     wrapper = without_comments(read("RivuletCore/Security/URLSession+Attested.swift"))
     gate = re.search(r"guard\s+PrivateBuildPolicy\.allowsUpstreamHostedServices\s+else\s*\{\s*throw\s+URLError\(\.userAuthenticationRequired\)\s*\}", wrapper)
     first_use = wrapper.find("AppAttestClient.shared")

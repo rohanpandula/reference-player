@@ -102,8 +102,6 @@ Limits:
 
 ### Other additions
 
-- **Watch Together** supports a self-hosted Open Watch Party relay. To enable it in your own build,
-  set `WatchTogetherRelayURL` in the app's Info.plist. The TestFlight build leaves it off.
 - **Format badges** on detail pages and folder lists: DV FEL, DV MEL and TrueHD Atmos. The app reads
   them from an optional index of your own library (Settings > Playback > Format Tags). The tools
   that build the index are in `PrivateBuild/tools/format-index/`. The default is no index address,

@@ -420,6 +420,14 @@ nonisolated enum DirectMetadata {
             self.write(path, original)
         self.assertEqual([], self.errors())
 
+    def test_a_watch_together_relay_fails(self):
+        path = "RivuletCore/WatchTogether/WatchTogetherSession.swift"
+        original = (self.root / path).read_text()
+        self.assertIn("Relays? = nil", original)
+        self.write(path, original.replace("Relays? = nil", 'Relays? = try? Relays.at("wss://example.com")'))
+        self.assertTrue(any("relays must stay nil" in error for error in self.errors()))
+        self.write(path, original)
+
     def test_a_hook_outside_its_function_does_not_count(self):
         path = "Rivulet/Views/Player/UniversalPlayerViewModel.swift"
         # endHomeAssistantSession() is called from three places; the one in stopPlayback is pinned there.

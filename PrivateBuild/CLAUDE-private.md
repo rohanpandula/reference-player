@@ -43,8 +43,14 @@ allows. Working rules:
 - Never borrow upstream's signing identities, App Groups, App Attest keys, Worker credentials or
   telemetry destinations, and do not weaken an upstream access control. Upstream's hosted services
   (metadata Workers, trivia, scoreboard, diagnostics upload) stay refused (`PrivateBuildPolicy`).
-  So do Watch Together's public relays, which admit upstream's app by permission: the feature shows
-  only with a builder's own relay (`WatchTogetherRelayURL`, `WatchTogetherSession.isAvailable`).
+- **Watch Together is removed from this fork, for good** (owner's decision, 2026-12-03). Its code and
+  the Open Watch Party package still compile, so upstream merges stay cheap, but
+  `WatchTogetherSession.relays` is nil in every build: `isAvailable` is false, no room can open and
+  no relay is contacted. Every entry point (Apple TV sidebar, Settings > Sidebar, all three players,
+  the iPhone Account sheet, the Mac File menu) is hidden behind `isAvailable`, and each is a hook in
+  `PrivateBuild/verify.py`. Do not add a relay setting. When upstream adds a new way into Watch
+  Together, hide it the same way and add its hook. The line above about upstream's `Relays.public()`
+  in `CLAUDE.md` does not apply here.
 - The repository carries placeholder identifiers (`com.example.referenceplayer`, no team). A builder runs
   `PrivateBuild/configure.py` with their own; `configure.py --placeholder` puts the placeholders back
   before a change is committed. Never commit a real team ID or bundle prefix.

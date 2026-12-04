@@ -211,6 +211,12 @@ the test catches it. Add the page's rows and descriptions to `PrivateSettingsRow
   `EmbySettingsTests` itself, so that fork edit is gone. Lesson from this sync: the 137 merge was
   first made on a local `main` 44 commits behind GitHub's and had to be merged again onto it. Run
   `git fetch origin` and compare `main` with `origin/main` before `sync.py`.
+- 2026-12-03: Watch Together removed for good (owner's decision). The builder's-relay key is gone:
+  `WatchTogetherSession.relays` is nil in every build, and every entry point on the three apps is
+  hidden behind `WatchTogetherSession.isAvailable`, each one a hook in `verify.py`. The code and the
+  `openwatchparty` pin stay so that upstream merges do not conflict there. After each sync, search
+  the merge for new ways into Watch Together (a button, a menu item, a link, a setting) and hide
+  them the same way.
 - 2026-11-11: `sync.py`, `check.py` and `footprint.py` took over the mechanical steps; rehearsed on
   synthetic releases. The same day an adversarial review broke them in a clone; the
   fixes (nothing changes before the merge is certain, the must-equal list only asserts, markers fail

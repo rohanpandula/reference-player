@@ -32,7 +32,7 @@ struct IOSAccountView: View {
                     serversSection
                 }
 
-                if plex.isSignedIn {
+                if plex.isSignedIn, WatchTogetherSession.isAvailable {
                     IOSWatchTogetherJoinSection()
                 }
 
