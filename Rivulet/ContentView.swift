@@ -23,12 +23,8 @@ struct ContentView: View {
     @StateObject private var dataStore = PlexDataStore.shared
     @StateObject private var authManager = PlexAuthManager.shared
     @StateObject private var profileManager = PlexUserProfileManager.shared
-    #if DEBUG
-    /// `RIVULET_SPLASH=1` shows the launch splash in a debug build.
-    private static let launchesWithSplash = ProcessInfo.processInfo.environment["RIVULET_SPLASH"] != nil
-    #else
-    private static let launchesWithSplash = true
-    #endif
+    /// Off in a debug build unless `RIVULET_SPLASH` is set (`hold` keeps it up).
+    private static let launchesWithSplash = LaunchSplashAnimation.isWanted
     /// Whether the splash is wanted. Turning false plays its exit; `splashGone` then removes it.
     @State private var showSplash = Self.launchesWithSplash
     @State private var splashGone = !Self.launchesWithSplash
@@ -48,9 +44,10 @@ struct ContentView: View {
                         .ignoresSafeArea()
                 }
             }
+        .onChange(of: splashGone, initial: true) { _, gone in if gone { ExtrasStage.playSeasonal() } }
         .onChange(of: authManager.hasCredentials) { _, hasCredentials in
             splashLog.info("hasCredentials changed to \(hasCredentials)")
-            if !hasCredentials {
+            if !hasCredentials && !ServerDataStore.shared.isSignedIn {
                 splashLog.info("No credentials — dismissing splash")
                 showSplash = false
             }
@@ -93,8 +90,10 @@ struct ContentView: View {
             PlexExtraServers.shared.refreshForAccount()
             StartupTimer.mark("registries bootstrapped")
 
-            splashLog.info("Splash task started — hasCredentials=\(self.authManager.hasCredentials)")
-            if !authManager.hasCredentials {
+            // A Jellyfin or Emby server counts too, as in TVSidebarView.
+            let signedIn = authManager.hasCredentials || ServerDataStore.shared.isSignedIn
+            splashLog.info("Splash task started — hasCredentials=\(self.authManager.hasCredentials) signedIn=\(signedIn)")
+            if !signedIn {
                 splashLog.info("No credentials on launch — dismissing splash immediately")
                 showSplash = false
                 return
@@ -172,7 +171,7 @@ private struct LaunchSplash: UIViewRepresentable {
     func makeUIView(context: Context) -> LaunchSplashView { LaunchSplashView() }
 
     func updateUIView(_ view: LaunchSplashView, context: Context) {
-        if finished { view.finish(completion: onGone) }
+        if finished, !LaunchSplashAnimation.holdsForDebug { view.finish(completion: onGone) }
     }
 }
 
@@ -300,7 +299,7 @@ private struct AutoPlayLauncherModifier: ViewModifier {
                                 viewModel.debugSetInsightsTrivia(trivia == "1" ? ScrubStatesProbe.fixtureTrivia
                                     : FileManager.default.contents(atPath: trivia).flatMap { try? JSONDecoder().decode(TitleTrivia.self, from: $0) })
                             }
-                            // RIVULET_AUTOPLAY_PANE=info|chapters|upNext|insights|details
+                            // RIVULET_AUTOPLAY_PANE=info|chapters|upNext|insights|details|playbackOptions
                             if let pane = env["RIVULET_AUTOPLAY_PANE"] {
                                 try? await Task.sleep(for: .seconds(1))
                                 PlayerContainerViewController.debugCurrent?.debugPresentPane(pane)

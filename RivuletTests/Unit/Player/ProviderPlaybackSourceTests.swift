@@ -279,6 +279,64 @@ final class ProviderPlaybackSourceTests: XCTestCase {
         XCTAssertTrue(result.season.isEmpty)
     }
 
+    /// Siri's "next episode" mid-episode: resolves the next episode itself, then plays it.
+    func test_skipToNextItem_playsTheNextEpisode() async {
+        let provider = StubMediaProvider(id: "jellyfin:srv", kind: .jellyfin)
+        let e1 = episode("e1", season: 1, number: 1)
+        let e2 = episode("e2", season: 1, number: 2)
+        provider.childrenByParent["season1"] = [e1, e2]
+        let current = ProviderPlayback(provider: provider, item: e1, detail: detail(e1, source: stream().source),
+                                       stream: stream(), extras: PlaybackExtras())
+        let vm = UniversalPlayerViewModel(providerPlayback: current, startOffset: nil)
+        vm.reportPlaybackState(.playing)
+        let nextSource = source(kind: .directPlay, url: nil)
+        provider.detailResult = detail(e2, source: nextSource)
+        provider.streamResult = StreamInfo(source: nextSource, playSessionID: "ps2", trackInfoAvailable: true)
+        XCTAssertNil(vm.nextEpisode)
+        // Not resolved yet (the `hls` route never resolves early): the command must still be on.
+        XCTAssertTrue(vm.hasNextItem)
+
+        await vm.skipToNextItem()
+        XCTAssertEqual(vm.metadata.ratingKey, "e2")
+        // Skipped before the credits: e1 stays resumable.
+        XCTAssertTrue(provider.markedPlayed.isEmpty)
+    }
+
+    /// After the credits a skip is the same as Up Next's Play: the episode it leaves is watched.
+    func test_skipToNextItem_afterCredits_marksTheEpisodeWatched() async {
+        let provider = StubMediaProvider(id: "jellyfin:srv", kind: .jellyfin)
+        let e1 = episode("e1", season: 1, number: 1)
+        let e2 = episode("e2", season: 1, number: 2)
+        provider.childrenByParent["season1"] = [e1, e2]
+        let current = ProviderPlayback(provider: provider, item: e1, detail: detail(e1, source: stream().source),
+                                       stream: stream(), extras: PlaybackExtras())
+        let vm = UniversalPlayerViewModel(providerPlayback: current, startOffset: nil)
+        vm.reportPlaybackState(.playing)
+        let nextSource = source(kind: .directPlay, url: nil)
+        provider.detailResult = detail(e2, source: nextSource)
+        provider.streamResult = StreamInfo(source: nextSource, playSessionID: "ps2", trackInfoAvailable: true)
+
+        await vm.handlePlaybackEnded()
+        vm.cancelCountdown()
+        await vm.skipToNextItem()
+        XCTAssertEqual(vm.metadata.ratingKey, "e2")
+        XCTAssertEqual(provider.markedPlayed.first, e1.ref)
+    }
+
+    func test_skipToNextItem_lastEpisode_staysPut() async {
+        let provider = StubMediaProvider(id: "jellyfin:srv", kind: .jellyfin)
+        let e1 = episode("e1", season: 1, number: 1)
+        provider.childrenByParent["season1"] = [e1]
+        let current = ProviderPlayback(provider: provider, item: e1, detail: detail(e1, source: stream().source),
+                                       stream: stream(), extras: PlaybackExtras())
+        let vm = UniversalPlayerViewModel(providerPlayback: current, startOffset: nil)
+        vm.reportPlaybackState(.playing)
+
+        await vm.skipToNextItem()
+        XCTAssertEqual(vm.metadata.ratingKey, "e1")
+        XCTAssertFalse(vm.hasNextItem)
+    }
+
     func test_providerAutoplay_swapsSourceAndReporter() async throws {
         let provider = StubMediaProvider(id: "jellyfin:srv", kind: .jellyfin)
         let first = RecordingReporter()
@@ -564,6 +622,42 @@ final class ProviderPlaybackSourceTests: XCTestCase {
         let second = await vm.providerShowTmdbID(playback)
         XCTAssertEqual(first, 1399)
         XCTAssertEqual(second, 1399)
+        XCTAssertEqual(provider.playbackCalls, ["detail(show)"])
+    }
+
+    private func castDetail(_ item: MediaItem, cast: [MediaPerson]) -> MediaItemDetail {
+        MediaItemDetail(
+            item: item, tagline: nil, genres: [], studios: [], cast: cast, directors: [], writers: [],
+            chapters: [], mediaSources: [stream().source], trailerURL: nil, contentRating: nil,
+            nextEpisode: nil, collections: []
+        )
+    }
+
+    private func person(_ name: String) -> MediaPerson {
+        MediaPerson(id: name, name: name, role: "Role of \(name)", imageURL: nil, providerID: "jellyfin:srv")
+    }
+
+    /// No TMDB id: Insights lists the episode's own cast from the server.
+    func test_providerInsightsCast_fallsBackToTheServersCast() async {
+        let provider = StubMediaProvider(id: "jellyfin:srv", kind: .jellyfin)
+        let episode = artEpisode(own: art("e1"), show: art("show"))
+        var playback = artPlayback(episode, provider: provider)
+        playback.detail = castDetail(episode, cast: [person("Guest")])
+        let vm = UniversalPlayerViewModel(providerPlayback: playback, startOffset: nil)
+
+        await vm.loadInsightsCast()
+        XCTAssertEqual(vm.insightsCast.map(\.name), ["Guest"])
+    }
+
+    /// An episode with no cast of its own takes its show's, from the one series fetch.
+    func test_providerInsightsCast_episodeWithoutCast_usesTheShows() async {
+        let provider = StubMediaProvider(id: "jellyfin:srv", kind: .jellyfin)
+        provider.detailResult = castDetail(JellyfinFixtures.mediaItem("show", kind: .show), cast: [person("Lead")])
+        let episode = artEpisode(own: art("e1"), show: art("show"))
+        let vm = UniversalPlayerViewModel(providerPlayback: artPlayback(episode, provider: provider), startOffset: nil)
+
+        await vm.loadInsightsCast()
+        XCTAssertEqual(vm.insightsCast.map(\.name), ["Lead"])
         XCTAssertEqual(provider.playbackCalls, ["detail(show)"])
     }
 

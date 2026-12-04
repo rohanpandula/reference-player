@@ -171,7 +171,7 @@ compiles without the line and a Swift test fails) is not protected by `verify.py
 beside the line in a comment, or add the line to `HOOKS`.
 
 To add a private Settings page: add its case to the one private `case` line of `SettingsPage` in
-`SettingsModels.swift`, and to the three forwarding lines (`case .heightSpeakersPicker, … : return
+`SettingsModels.swift`, and to the three forwarding lines (`case .homeAssistant, … : return
 PrivateSettings.…`) in `SettingsModels.title`, `SettingsContent.allRows(for:)` and
 `SettingsDescriptorStore.pageInfo(for:)`; `PRIVATE_PAGES` in `verify.py` must list it too. Then add
 it to the three switches in `PrivateSettings` (`title(for:)`, `pageInfo(for:)`, `rows(for:)`). Those
@@ -187,6 +187,25 @@ the test catches it. Add the page's rows and descriptions to `PrivateSettingsRow
   `MediaSource.detailBadges` and deleted `reportProviderState` beside the Home Assistant section; the
   `addVersionsButton(detail)` call in that block was kept by hand. `Localizable.xcstrings` conflicted
   on five private keys, which then moved to `Private.xcstrings`.
+- `v1.4.0-137`, merged 2026-12-02 with `sync.py`: 245 upstream commits; 17 files conflicted, 30
+  more changed on both sides and merged silently. Upstream now ships the Dolby Vision picker
+  (`DolbyVisionProfile7Mode`), the Height Speakers row and the load code for both in self-builds, so
+  the fork's FEL switch, height picker and `settleFELDefault` were deleted. The fork keeps one thing
+  there: `PrivatePlaybackDefaults` stores Dual Layer once as the default (an old explicit Off stays
+  FEL Curves). AetherEngine 7.61.0 to
+  7.78.0, plus the new `openwatchparty` pin. Two fork edits to upstream's tooling: the store-build
+  trait guard at the end of `Scripts/restore-package-traits.py` is removed, and
+  `aether-pin-guard.yml` runs in upstream's repository only. tvOS has no Leave a Tip row (the
+  StoreKit products belong to upstream's bundle ID). The launch mark fades in: upstream's pen
+  follows upstream's R.
+  Watch Together keeps the fork's earlier design: no public relays (the permission is upstream's
+  app's), only a builder's own relay from the `WatchTogetherRelayURL` Info.plist key, and with none
+  the sidebar row and the rail button are hidden (`WatchTogetherSession.isAvailable`).
+  Upstream tests changed here: `TMDBTransportTests` (two tests now expect the refused proxy),
+  `EmbySettingsTests` (two expectations were stale in upstream itself: they lacked the Add User row)
+  and one name in `WatchTogetherTests`. `MusicGaplessTests`' shuffle test failed in one full run and passed in the next:
+  it is upstream's and depends on a random order. The simulator on this Mac is named
+  `Apple TV 4K (3rd generation) (at 1080p)`, so `check.py`'s test step needs that name or its id.
 - 2026-11-11: `sync.py`, `check.py` and `footprint.py` took over the mechanical steps; rehearsed on
   synthetic releases. The same day an adversarial review broke them in a clone; the
   fixes (nothing changes before the merge is certain, the must-equal list only asserts, markers fail

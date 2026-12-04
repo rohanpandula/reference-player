@@ -60,6 +60,8 @@ final class ServerDataStore: ObservableObject {
     private static let trendingLifetime: TimeInterval = 3600
 
     private var slices: [String: Slice] = [:]
+    /// The user each slice was fetched for: a switch keeps the provider id, not the user's rows.
+    private var sliceUsers: [String: String] = [:]
     private var loadTask: Task<Void, Never>?
     private var loadsInFlight = 0
     private var refreshObserver: NSObjectProtocol?
@@ -111,7 +113,7 @@ final class ServerDataStore: ObservableObject {
 
     /// `trending` for the sidebar's visible libraries, in sidebar order.
     var visibleTrending: [[MediaItem]] {
-        visibleLibraries.compactMap { trending[$0.settingsKey] }
+        visibleLibraries.filter(\.isPinnedToHome).compactMap { trending[$0.settingsKey] }
     }
 
     /// More than one source is signed in, so rows and tiles name their server.
@@ -140,8 +142,9 @@ final class ServerDataStore: ObservableObject {
         update(\.sources, providers.map { Source(providerID: $0.id, name: $0.displayName) })
         // The server's Live TV follows the account into and out of Live TV (shared with iOS).
         OtherServerKind.configureLiveTV(restricted: restricted)
-        let gone = Set(slices.keys).subtracting(providers.map(\.id))
-        gone.forEach { slices.removeValue(forKey: $0) }
+        let switched = providers.filter { slices[$0.id] != nil && sliceUsers[$0.id] != ($0.accountID ?? "") }.map(\.id)
+        let gone = Set(slices.keys).subtracting(providers.map(\.id)).union(switched)
+        gone.forEach { slices.removeValue(forKey: $0); sliceUsers.removeValue(forKey: $0) }
         if !gone.isEmpty || providers.isEmpty { publish() }
         guard !providers.isEmpty else {
             update(\.isLoading, false)
@@ -190,7 +193,7 @@ final class ServerDataStore: ObservableObject {
         var browsable = fetched.filter { Self.browsableKinds.contains($0.kind) }
         // Music plays through the selected server only (MusicProviderRegistry).
         if provider.kind == .plex { browsable.removeAll { $0.kind == .music } }
-        let recentLibraries = browsable.filter { Self.recentlyAddedKinds.contains($0.kind) }
+        let recentLibraries = browsable.filter { $0.isPinnedToHome && Self.recentlyAddedKinds.contains($0.kind) }
         // Four at a time; results arrive in completion order, so each carries its index.
         let fetchedRecent = await BoundedFanOut.map(Array(recentLibraries.enumerated())) { index, library in
             do {
@@ -237,6 +240,7 @@ final class ServerDataStore: ObservableObject {
         DiagLog.notice(.servers, "\(provider.kind) loaded: \(browsable.count) libraries, continue watching \(continuingRow.first?.items.count ?? 0), recent rows \(recent.count)")
         slices[provider.id] = Slice(libraries: browsable, rows: continuingRow + recent,
                                     trending: previous.trending, trendingAt: previous.trendingAt)
+        sliceUsers[provider.id] = provider.accountID ?? ""
         publish()
     }
 
@@ -254,7 +258,8 @@ final class ServerDataStore: ObservableObject {
         guard !titles.isEmpty else { return }
         for provider in due {
             guard var slice = slices[provider.id] else { continue }
-            let libraries = slice.libraries.filter { Self.homeRowKinds.contains($0.kind) }.map { ($0.settingsKey, $0) }
+            let libraries = slice.libraries.filter { $0.isPinnedToHome && Self.homeRowKinds.contains($0.kind) }
+                .map { ($0.settingsKey, $0) }
             let found = await BoundedFanOut.map(libraries) { key, library in
                 do {
                     return (key, Result<[MediaItem], Error>.success(try await provider.trending(in: library, from: titles, limit: 10)))

@@ -153,9 +153,9 @@ final class JellyfinMediaMapperTests: XCTestCase {
         let subs = source().subtitleTracks
         XCTAssertEqual(subs.count, 3)
         XCTAssertEqual(subs[0].externalURL?.absoluteString,
-                       "http://jf.local:8096/Videos/ep1/src-4k/Subtitles/0/Stream.srt")
+                       "http://jf.local:8096/Videos/ep1/src-4k/Subtitles/0/Stream.srt?ApiKey=tok")
         XCTAssertEqual(subs[1].externalURL?.absoluteString,
-                       "http://jf.local:8096/Videos/ep1/src-4k/Subtitles/1/Stream.ass")
+                       "http://jf.local:8096/Videos/ep1/src-4k/Subtitles/1/Stream.ass?ApiKey=tok")
         XCTAssertTrue(subs[0].isForced)
         XCTAssertTrue(subs[0].isSelected)
         XCTAssertTrue(subs[2].isEmbedded)
@@ -205,6 +205,19 @@ final class JellyfinMediaMapperTests: XCTestCase {
         XCTAssertEqual(range("DOVIInvalid", transfer: "arib-std-b67"), .hlg)
         XCTAssertEqual(range("DOVIInvalid", transfer: "bt709"), .sdr)
         XCTAssertEqual(range("DOVIInvalid", transfer: nil), .sdr)
+    }
+
+    /// The frame size decides; the server's AspectRatio only when the pixels aren't square.
+    func test_video_aspectRatio() throws {
+        func aspect(_ fields: String) -> Double? {
+            let stream: JFMediaStream = JellyfinFixtures.decode(#"{"Index":0,"Type":"Video","Codec":"hevc",\#(fields)}"#)
+            return JellyfinMediaMapper.videoTrack(stream)?.aspectRatio
+        }
+        XCTAssertEqual(try XCTUnwrap(aspect(#""Width":1920,"Height":804,"AspectRatio":"2.40:1","IsAnamorphic":false"#)),
+                       2.388, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(aspect(#""Width":720,"Height":480,"AspectRatio":"16:9","IsAnamorphic":true"#)),
+                       16.0 / 9, accuracy: 0.001)
+        XCTAssertNil(aspect(#""AspectRatio":"16:9""#))
     }
 
     // MARK: - Detail

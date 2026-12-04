@@ -16,18 +16,17 @@ final class ShellSidebarModelTests: XCTestCase {
     }
 
     func test_favorites_showWithAnyMediaServer_andLeadBesideTheWatchlist() {
-        func tabs(showFavorites: Bool, hasServer: Bool, showWatchTogether: Bool = true) -> [SidebarTab] {
+        func tabs(showFavorites: Bool, hasServer: Bool) -> [SidebarTab] {
             ShellSidebarModel.sections(
                 libraries: [], liveTVSources: [], combineLiveTV: true,
                 showDiscover: false, showWatchlist: true, showFavorites: showFavorites,
-                showWatchTogether: showWatchTogether, profileName: "Bain", hasMediaServer: hasServer)
+                profileName: "Bain", hasMediaServer: hasServer)
                 .flatMap(\.items).map(\.tab)
         }
         XCTAssertEqual(tabs(showFavorites: true, hasServer: true),
                        [.account, .search, .home, .watchlist, .favorites, .watchTogether, .settings])
         XCTAssertFalse(tabs(showFavorites: false, hasServer: true).contains(.favorites))
         XCTAssertFalse(tabs(showFavorites: true, hasServer: false).contains(.favorites))
-        XCTAssertFalse(tabs(showFavorites: true, hasServer: true, showWatchTogether: false).contains(.watchTogether))
     }
 
     func test_favorites_areOffUnlessAskedFor() {
@@ -43,10 +42,26 @@ final class ShellSidebarModelTests: XCTestCase {
         return ShellSidebarModel.sections(
             libraries: libraries.map { SidebarLibrary(plex: $0, serverName: "Angel") },
             liveTVSources: liveTV ? [source] : [], combineLiveTV: true,
-            showDiscover: true, showWatchlist: true, showWatchTogether: true,
+            showDiscover: true, showWatchlist: true,
             profileName: "Account", hasMediaServer: hasServer,
             playlistServers: playlistServers)
             .flatMap(\.items).map(\.tab)
+    }
+
+    func test_watchTogether_lastSitsWithSettings_movedLeavesIt_hiddenIsGone() {
+        func sections(order: [String], show: Bool = true) -> [[SidebarTab]] {
+            ShellSidebarModel.sections(
+                libraries: [SidebarLibrary(plex: movies, serverName: "Angel")], liveTVSources: [], combineLiveTV: true,
+                showDiscover: false, showWatchlist: false, showWatchTogether: show, order: order, profileName: "Bain")
+                .map { $0.items.map(\.tab) }
+        }
+        let seeded = SidebarArrangement.seed(libraryOrder: ["1"], discoverAbove: true, liveTVAbove: false)
+        XCTAssertEqual(sections(order: seeded).last, [.watchTogether, .settings])
+        let moved = SidebarArrangement.move(SidebarArrangement.watchTogether, up: true,
+                                            visible: ["1", SidebarArrangement.watchTogether], order: seeded)
+        XCTAssertEqual(sections(order: moved).last, [.settings])
+        XCTAssertTrue(sections(order: moved).dropLast().joined().contains(.watchTogether))
+        XCTAssertFalse(sections(order: seeded, show: false).joined().contains(.watchTogether))
     }
 
     func test_profileName_prefersPlexProfileThenPlexAccount() {

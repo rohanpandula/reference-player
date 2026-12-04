@@ -11,28 +11,33 @@ struct MacHomeView: View {
     @EnvironmentObject private var browse: BrowseStore
     @State private var trending: [MediaItem] = []
     @State private var watchlist: [MediaItem] = []
+    /// The hero's own lists have been fetched once, so an empty hero means none.
+    @State private var heroFetched = false
+    @Environment(\.macLaunchHeroReady) private var launchHeroReady
 
     private var showHero: Bool { HeroSources.isEnabled }
-
-    private var hasContent: Bool {
-        browse.continueWatchingHub != nil || !browse.shelves.isEmpty || (!browse.failures.isEmpty && !browse.libraries.isEmpty)
-    }
 
     var body: some View {
         let hero = showHero ? heroItems : []
         Group {
-            if hasContent {
-                MacHeroFeed(rows: browse.homeRows, heroItems: hero, banners: browse.failedServers)
+            if browse.hasHomeContent {
+                MacHeroFeed(rows: browse.homeRows, heroItems: hero, banners: browse.failedServers,
+                            onHeroShown: launchHeroReady, heroSettled: heroFetched, showsYearInReview: true)
             } else {
                 placeholder
             }
         }
         .navigationTitle("Home")
-        .task(id: [String(showHero)] + HeroSources.sources.map(\.rawValue) + browse.shelves.map(\.id)
-                   + browse.hiddenSidebarLibraries.sorted()) {
+        .task(id: [String(showHero), String(browse.hasHomeContent)] + HeroSources.sources.map(\.rawValue)
+                   + browse.shelves.map(\.id) + browse.hiddenSidebarLibraries.sorted()) {
             guard showHero else { return }
+            // Trending is matched against Home's rows, so a fetch before they arrive settles nothing.
+            let withRows = browse.hasHomeContent
             trending = await browse.trendingHeroItems()
             if HeroSources.isOn(.watchlist) { watchlist = await browse.watchlistHeroItems() }
+            if withRows, !Task.isCancelled { heroFetched = true }
+            // Home settled with nothing for the hero: the launch splash has no artwork to wait for.
+            if !Task.isCancelled, browse.hasHomeContent, heroItems.isEmpty { launchHeroReady() }
         }
         .onReceive(PlexWatchlistService.shared.$watchlistItems.dropFirst()) { _ in
             guard showHero, HeroSources.isOn(.watchlist) else { return }
@@ -61,41 +66,95 @@ struct MacHomeView: View {
 }
 
 /// The hero over a stack of rows, with the ambient wash from the shown title behind both.
-struct MacHeroFeed: View {
+struct MacHeroFeed<Below: View>: View {
     let rows: [MediaHub]
     let heroItems: [MediaItem]
     let banners: [BrowseStore.FailedServer]
+    /// Called once the first page's artwork is on screen (Home tells the launch splash).
+    var onHeroShown: (() -> Void)?
+    /// The hero's own lists (trending, watchlist) have arrived, so its first page will not change.
+    var heroSettled = true
+    /// Home's Year in Review card, under Continue Watching.
+    var showsYearInReview = false
+    /// Under the hub rows: Discover's own rows, which aren't hubs.
+    @ViewBuilder let below: Below
     @EnvironmentObject private var browse: BrowseStore
     @Environment(\.displayScale) private var displayScale
     @State private var selection: MediaItemRef?
     @State private var width: CGFloat = 1200
+    /// The sidebar's side inset, which the hero's artwork runs under.
+    @State private var bleed = EdgeInsets()
+    /// Hero pages drawn so far, until the launch splash has been told.
+    @State private var shownHeroPages: Set<MediaItemRef> = []
+    @State private var toldLaunch = false
+    @State private var openYearInReview: YearInReviewSession?
+    @State private var yearInReviewOnHome: YearInReviewSession?
 
     private var shown: MediaItem? { heroItems.first { $0.ref == selection } ?? heroItems.first }
+    private var heroPageWidth: CGFloat { MacHomeHero.pageWidth(width, bleed: bleed) }
 
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 28) {
                 if !heroItems.isEmpty {
-                    MacHomeHero(items: heroItems, width: width, selection: $selection)
+                    MacHomeHero(items: heroItems, width: width, bleed: bleed, selection: $selection,
+                                onPageShown: onHeroShown == nil || toldLaunch ? nil : { _ = shownHeroPages.insert($0) })
                 }
                 ForEach(banners) { MacServerFailureBanner(failure: $0) }
+                if showsYearInReview, !rows.contains(where: { $0.id == browse.continueWatchingHub?.id }) {
+                    yearInReviewCard
+                }
                 ForEach(rows) { hub in
                     if hub.id == FavoriteChannelsRow.identifier {
                         MacFavoriteChannelsRow()
                     } else {
                         MacShelfView(hub: hub)
                     }
+                    if showsYearInReview, hub.id == browse.continueWatchingHub?.id { yearInReviewCard }
                 }
+                below
             }
             .padding(.bottom, 28)
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .background { if let shown { MacAmbientBackdrop(item: shown, width: width) } }
-        .task(id: heroItems.map { "\($0.ref.providerID)|\($0.ref.itemID)" } + ["\(Int(width / 120))"]) {
+        .onGeometryChange(for: EdgeInsets.self) {
+            EdgeInsets(top: 0, leading: $0.safeAreaInsets.leading, bottom: 0, trailing: $0.safeAreaInsets.trailing)
+        } action: { bleed = $0 }
+        // Hero page width, so the wash and the prefetch share the hero's cache entry.
+        .background { if let shown { MacAmbientBackdrop(item: shown, width: heroPageWidth) } }
+        .task(id: heroItems.map { "\($0.ref.providerID)|\($0.ref.itemID)" } + ["\(Int(heroPageWidth / 120))"]) {
             await browse.prefetchArtwork(heroItems.map {
-                ($0, MacItemArtwork.url(browse, item: $0, kind: .backdrop, width: width, aspectRatio: 16 / 9, scale: displayScale))
+                ($0, MacItemArtwork.url(browse, item: $0, kind: .backdrop, width: heroPageWidth, aspectRatio: 16 / 9, scale: displayScale))
             })
         }
+        // The launch splash leaves once the hero it reveals is drawn, not merely downloaded.
+        .onChange(of: heroSettled && heroItems.first.map { shownHeroPages.contains($0.id) } == true, initial: true) { _, drawn in
+            guard drawn, !toldLaunch, let onHeroShown else { return }
+            toldLaunch = true
+            onHeroShown()
+        }
+        .loadsYearInReview(into: $yearInReviewOnHome, when: showsYearInReview)
+        // The pages' full-screen backdrops are slow the first time; load them before they open.
+        .task(id: yearInReviewOnHome?.id) {
+            guard let art = yearInReviewOnHome?.artwork else { return }
+            for url in art.backdrops + art.posters { _ = await MacArtworkCache.shared.image(for: url) }
+        }
+        .sheet(item: $openYearInReview) { session in
+            YearInReviewPages(session: session) { MacImage(url: $0) }
+                .frame(minWidth: 960, idealWidth: 1120, minHeight: 600, idealHeight: 700)
+        }
+    }
+
+    private var yearInReviewCard: some View {
+        YearInReviewCard(session: $yearInReviewOnHome, margin: MacMetrics.pageMargin) { openYearInReview = $0 }
+    }
+}
+
+extension MacHeroFeed where Below == EmptyView {
+    init(rows: [MediaHub], heroItems: [MediaItem], banners: [BrowseStore.FailedServer],
+         onHeroShown: (() -> Void)? = nil, heroSettled: Bool = true, showsYearInReview: Bool = false) {
+        self.init(rows: rows, heroItems: heroItems, banners: banners, onHeroShown: onHeroShown, heroSettled: heroSettled,
+                  showsYearInReview: showsYearInReview, below: { EmptyView() })
     }
 }
 

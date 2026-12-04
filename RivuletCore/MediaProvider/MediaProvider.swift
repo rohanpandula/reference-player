@@ -96,7 +96,7 @@ protocol MediaProvider: Sendable, Identifiable {
     /// Whether the server has favorites (Jellyfin's flag; Plex: rated above
     /// three stars). Settings offers the favorites rows only then.
     var supportsFavorites: Bool { get }
-    /// The library's favorites, by name, at most `limit`.
+    /// The library's favorites, by name, at most `limit`. A music library's are its albums.
     /// Home asks for them per movie or TV library while that kind's favorites
     /// row is on in Settings > Home > Rows. Default: none.
     func favorites(in library: MediaLibrary, limit: Int) async throws -> [MediaItem]
@@ -108,8 +108,8 @@ protocol MediaProvider: Sendable, Identifiable {
     /// One page of a row's See All grid, through `hub.pagingKey`. Default (and a row with no key):
     /// the row's own items as the only page.
     func hubPage(_ hub: MediaHub, page: Page) async throws -> PagedResult<MediaItem>
-    /// The server's items for these titles, in title order, each once, at most `limit`.
-    /// Home's watchlist hero. Default: none.
+    /// The server's items for these titles, in title order, each once, at most `limit`, each carrying the
+    /// matched ids in `externalIDs`. Home's heroes and Discover. Default: none.
     func ownedItems(matching titles: [TitleMatch], limit: Int) async throws -> [MediaItem]
     /// `url` (one of this provider's artwork URLs) resized to fit a `width` x `height` box in pixels,
     /// by the server. Any other URL comes back unchanged. Default: unchanged.
@@ -239,6 +239,9 @@ protocol MediaProvider: Sendable, Identifiable {
 
     /// Server-made scrub stills for the version (Jellyfin trickplay), or nil. Default: nil.
     func scrubPreviews(for itemRef: MediaItemRef, sourceID: String?) async -> (any ScrubPreviewSource)?
+
+    /// The signed-in user's Year in Review on this server, or nil. Default: nil (Plex has its own path).
+    func yearInReview(_ year: Int) async -> YearInReview?
 }
 
 extension MediaProvider {
@@ -268,6 +271,7 @@ extension MediaProvider {
     }
     func playbackExtras(for itemRef: MediaItemRef, sourceID: String?) async -> PlaybackExtras { PlaybackExtras() }
     func scrubPreviews(for itemRef: MediaItemRef, sourceID: String?) async -> (any ScrubPreviewSource)? { nil }
+    func yearInReview(_ year: Int) async -> YearInReview? { nil }
     func showIdentityKeys(for showIDs: [String]) async -> [String: [String]] { [:] }
     func contentAdvisory(for ref: MediaItemRef) async throws -> ContentAdvisory? { nil }
     func search(_ query: String, inLibraries libraryIDs: [String]) async throws -> [MediaItem] {
@@ -407,4 +411,10 @@ nonisolated struct CollectionRow: Sendable {
     let title: String
     let members: [MediaItem]
     let collection: MediaItem?
+}
+
+extension MediaProvider {
+    /// What a Home or browse pass is for: the server, and for Jellyfin and Emby its signed-in user,
+    /// so a user switch (same provider id) reads as a new session. Plex keys on its own token elsewhere.
+    var sessionKey: String { kind == .plex ? id : "\(id)|\(accountID ?? "")" }
 }

@@ -43,7 +43,7 @@ class VerificationTests(unittest.TestCase):
             "truehd": {"version": verify_module.PINS["libtruehd"][1], "revision": verify_module.PINS["libtruehd"][2]},
         })
         self.write("Rivulet/Config/PrivatePlaybackDefaults.swift", '''
-defaults.register(defaults: [AetherPlayer.dolbyVisionFELKey: true])
+let mode: DolbyVisionProfile7Mode = oldSwitch == false ? .foldCurves : .dualLayer
 ''')
         # The files that carry private hooks or parse engine log text are the real ones: the hook
         # and literal checks read them as they are (AetherPlayer and RivuletApp included).
@@ -177,11 +177,12 @@ exit 0
         self.assertTrue(any("aetherengine" in error for error in self.errors()))
 
     def test_commented_out_runtime_audio_rejected(self):
-        self.replace(self.player_path, "if Self.buildsHeightAudio, let heightLayout", "// if Self.buildsHeightAudio, let heightLayout")
+        self.replace(self.player_path, "options.objectAudioRendering = .render(layout)", "// options.objectAudioRendering = .render(layout)")
         self.assertTrue(any("Height Speakers" in error for error in self.errors()))
 
     def test_commented_out_runtime_fel_rejected(self):
-        self.replace(self.player_path, "options.preferDualLayerDolbyVision = Self.buildsFEL && panelDV && felOn", "/* options.preferDualLayerDolbyVision = Self.buildsFEL && panelDV && felOn */")
+        self.replace(self.player_path, "options.preferDualLayerDolbyVision = dv.dualLayer && Self.displaySupportsDolbyVision",
+                     "/* options.preferDualLayerDolbyVision = dv.dualLayer && Self.displaySupportsDolbyVision */")
         self.assertTrue(any("FEL setting" in error for error in self.errors()))
 
     def test_empty_secrets_required(self):
@@ -193,8 +194,8 @@ exit 0
         self.assertTrue(any("symbol/source uploader" in error for error in self.errors()))
 
     def test_a_registered_height_layout_or_fel_off_is_rejected(self):
-        for old, new in (("dolbyVisionFELKey: true\n", 'dolbyVisionFELKey: true,\n            AetherPlayer.heightSpeakersKey: "5.1.2"\n'),
-                         ("dolbyVisionFELKey: true", "dolbyVisionFELKey: false")):
+        for old, new in ((": .dualLayer", ': .dualLayer; defaults.set("5.1.2", forKey: AetherPlayer.heightSpeakersKey)'),
+                         (": .dualLayer", ": .foldCurves")):
             with self.subTest(new=new):
                 original = (self.root / "Rivulet/Config/PrivatePlaybackDefaults.swift").read_text()
                 self.replace("Rivulet/Config/PrivatePlaybackDefaults.swift", old, new)
@@ -215,10 +216,6 @@ exit 0
                 self.replace(path, old, new)
                 self.assertTrue(any(says in error for error in self.errors()), says)
                 self.write(path, original)
-
-    def test_late_defaults_registration_rejected(self):
-        self.write("Rivulet/RivuletApp.swift", 'AetherPlayer.settleFELDefault(existingInstall: false)\nPrivatePlaybackDefaults.register()')
-        self.assertTrue(any("before the upstream FEL migration" in error for error in self.errors()))
 
     def test_upstream_policy_cannot_be_enabled(self):
         self.replace("RivuletCore/Config/PrivateBuildPolicy.swift", "= false", "= true")
@@ -496,7 +493,9 @@ nonisolated enum DirectMetadata {
     def test_stock_identity_in_comments_or_on_the_allowlist_passes(self):
         self.write(self.STRAY, "// a `rivulet://detail` link\n/* com.gstudios.rivulet */ let x = 1\n")
         for path, line in verify_module.STOCK_IDENTITY_ALLOWED:
-            self.write(path, "    " + line + "\n")
+            # Appended, not written over: a file here can also carry a hook (WatchTogetherSession.swift).
+            existing = (self.root / path).read_text() if (self.root / path).exists() else ""
+            self.write(path, existing + "    " + line + "\n")
         self.assertEqual([], self.errors())
         # The allowlist names a file and a line: the same line anywhere else is a new occurrence.
         path, line = next(iter(verify_module.STOCK_IDENTITY_ALLOWED))

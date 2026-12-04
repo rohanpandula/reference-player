@@ -10,6 +10,8 @@ struct IOSPlexActions {
     var playFromBeginning: (MediaItem) -> Void = { _ in }
     /// Plays one file of the title (a `MediaSource` id) instead of the best.
     var playVersion: (MediaItem, String) -> Void = { _, _ in }
+    /// Plays one file of another copy of the title (another library or server), from the given start when set.
+    var playCopy: (MediaItem, String, TimeInterval?) -> Void = { _, _, _ in }
     /// Plays a playlist from its current entry, then on through the rest.
     var playQueue: (PlayQueue<MediaItem>) -> Void = { _ in }
     /// Plays a video library's titles at random, unwatched only when the flag is set.
@@ -67,6 +69,10 @@ private struct IOSPlexActionHost: ViewModifier {
                 play: { play($0) },
                 playFromBeginning: { play($0, fromBeginning: true) },
                 playVersion: { play($0, sourceID: $1) },
+                playCopy: { item, sourceID, start in
+                    guard IOSPlaybackGate.canPlay(item.ref) else { return }
+                    playback.play(item, sourceID: sourceID, startOffset: start)
+                },
                 playQueue: playQueue,
                 shuffleLibrary: { library, unwatchedOnly in
                     shuffle(providerID: library.providerID, itemID: library.id) {
@@ -282,11 +288,17 @@ private struct IOSPlexContextMenu: ViewModifier {
     let showsDetails: Bool
     @EnvironmentObject private var browse: BrowseStore
 
+    @ViewBuilder
     func body(content: Content) -> some View {
-        content.contextMenu {
-            IOSPlexItemMenu(item: item, showsPlay: true, showsDetails: showsDetails)
-        } preview: {
-            IOSPlexMenuPreview(item: item).environmentObject(browse)
+        // A TMDB title's only action is the watchlist: no menu when this profile has none. An album has none.
+        if item.isMusicItem || (item.isMetadataOnly && !browse.supportsWatchlist(item)) {
+            content
+        } else {
+            content.contextMenu {
+                IOSPlexItemMenu(item: item, showsPlay: true, showsDetails: showsDetails)
+            } preview: {
+                IOSPlexMenuPreview(item: item).environmentObject(browse)
+            }
         }
     }
 }
@@ -309,6 +321,16 @@ struct IOSPlexItemMenu: View {
     private var canPlay: Bool { IOSPlaybackGate.canPlay(item.ref) }
 
     var body: some View {
+        // A catalog title (TMDB) is on no server: the Plex watchlist is all it has.
+        if item.isMetadataOnly {
+            watchlistButton
+        } else {
+            serverItems
+        }
+    }
+
+    @ViewBuilder
+    private var serverItems: some View {
         if showsPlay, canPlay {
             Button(item.isInProgress ? "Resume" : "Play", systemImage: "play.fill") { actions.play(item) }
         }
@@ -328,15 +350,7 @@ struct IOSPlexItemMenu: View {
                 item.countsAsWatched ? "Mark as Unwatched" : "Mark as Watched",
                 systemImage: item.countsAsWatched ? "circle" : "checkmark.circle"
             ) { actions.setWatched(item, !item.countsAsWatched) }
-            // An episode or season stands for its show, whose guid the Plex mapper carries.
-            if showsWatchlist, WatchlistMembership.canAnswer(item), browse.supportsWatchlist(item) {
-                let onList = browse.isOnWatchlist(item)
-                let standsForShow = item.kind == .episode || item.kind == .season
-                Button(
-                    onList ? "Remove from Watchlist" : (standsForShow ? "Add Show to Watchlist" : "Add to Watchlist"),
-                    systemImage: onList ? "minus.circle" : "plus.circle"
-                ) { actions.setWatchlisted(item, !onList) }
-            }
+            watchlistButton
             if showsFavorite, FavoritesFeed.canFavorite(item) {
                 let isFavorite = browse.isFavorite(item)
                 Button(
@@ -383,6 +397,19 @@ struct IOSPlexItemMenu: View {
 
 extension IOSPlexItemMenu {
     private var isTitle: Bool { item.kind.plexType != nil }
+
+    /// An episode or season stands for its show, whose guid the Plex mapper carries.
+    @ViewBuilder
+    private var watchlistButton: some View {
+        if showsWatchlist, WatchlistMembership.canAnswer(item), browse.supportsWatchlist(item) {
+            let onList = browse.isOnWatchlist(item)
+            let standsForShow = item.kind == .episode || item.kind == .season
+            Button(
+                onList ? "Remove from Watchlist" : (standsForShow ? "Add Show to Watchlist" : "Add to Watchlist"),
+                systemImage: onList ? "minus.circle" : "plus.circle"
+            ) { actions.setWatchlisted(item, !onList) }
+        }
+    }
 
     @ViewBuilder
     private var downloadItems: some View {

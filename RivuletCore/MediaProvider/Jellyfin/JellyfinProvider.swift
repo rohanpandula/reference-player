@@ -57,7 +57,10 @@ final class JellyfinProvider: MediaProvider, @unchecked Sendable {
     // MARK: - Browse
 
     func libraries() async throws -> [MediaLibrary] {
+        async let me: JFUserWithPolicy? = try? client.get("Users/Me")
         let result: JFQueryResult = try await client.get("UserViews")
+        // A failed read keeps every library on Home.
+        let excludes = Set(await me?.configuration?.latestItemsExcludes ?? [])
         var libraries: [MediaLibrary] = []
         for view in result.items ?? [] {
             // One count per "homevideos" view decides photo browser or video page.
@@ -65,7 +68,7 @@ final class JellyfinProvider: MediaProvider, @unchecked Sendable {
             if view.collectionType == "homevideos", let viewID = view.id {
                 content = try await self.homeVideosContent(libraryID: viewID)
             }
-            if let library = JellyfinMediaMapper.library(view, providerID: id, homeVideos: content) {
+            if let library = JellyfinMediaMapper.library(view, providerID: id, homeVideos: content, homeExcludes: excludes) {
                 libraries.append(library)
             }
         }
@@ -487,13 +490,16 @@ final class JellyfinProvider: MediaProvider, @unchecked Sendable {
             URLQueryItem(name: "ids", value: ids.joined(separator: ",")), Self.listFields
         ])
         let byID = Dictionary(map(result.items).map { ($0.ref.itemID, $0) }, uniquingKeysWith: { a, _ in a })
-        return ids.compactMap { byID[$0] }
+        let libraryOf = Dictionary(owned.map { ($0.id, $0.libraryID) }, uniquingKeysWith: { a, _ in a })
+        // The library goes on each match, so Home can leave out a hidden one.
+        return ids.compactMap { id in byID[id].map { var item = $0; item.libraryID = libraryOf[id]; return item } }
     }
 
     private struct OwnedEntry: Sendable {
         let id: String
         let kind: MediaKind
         let ids: [String: String]
+        let libraryID: String
     }
 
     private struct OwnedIndex {
@@ -536,17 +542,24 @@ final class JellyfinProvider: MediaProvider, @unchecked Sendable {
         }
     }
 
+    /// Listed per video library, so each title knows its library.
     private func listOwned() async throws -> [OwnedEntry] {
-        let index: JFQueryResult = try await client.get("Items", [
-            URLQueryItem(name: "recursive", value: "true"),
-            URLQueryItem(name: "includeItemTypes", value: "Movie,Series"),
-            URLQueryItem(name: "fields", value: "ProviderIds"),
-            URLQueryItem(name: "enableImages", value: "false"),
-            URLQueryItem(name: "enableUserData", value: "false")
-        ])
-        return (index.items ?? []).compactMap { dto in
-            dto.id.map { OwnedEntry(id: $0, kind: JellyfinMediaMapper.kind(dto.type), ids: JellyfinMediaMapper.externalIDs(dto.providerIds)) }
+        var entries: [OwnedEntry] = []
+        for library in try await libraries() where [.movies, .shows, .mixed].contains(library.kind) {
+            let index: JFQueryResult = try await client.get("Items", [
+                URLQueryItem(name: "parentId", value: library.id),
+                URLQueryItem(name: "recursive", value: "true"),
+                URLQueryItem(name: "includeItemTypes", value: "Movie,Series"),
+                URLQueryItem(name: "fields", value: "ProviderIds"),
+                URLQueryItem(name: "enableImages", value: "false"),
+                URLQueryItem(name: "enableUserData", value: "false")
+            ])
+            entries += (index.items ?? []).compactMap { dto in
+                dto.id.map { OwnedEntry(id: $0, kind: JellyfinMediaMapper.kind(dto.type),
+                                        ids: JellyfinMediaMapper.externalIDs(dto.providerIds), libraryID: library.id) }
+            }
         }
+        return entries
     }
 
     /// This server's image resized to fill the box (measured on 12.1: a cover that never upscales).
@@ -625,7 +638,17 @@ final class JellyfinProvider: MediaProvider, @unchecked Sendable {
                   let end = JellyfinTicks.seconds(seg.endTicks) else { return nil }
             return PlaybackMarker(kind: kind, start: start, end: end)
         }
-        return PlaybackExtras(markers: markers)
+        return PlaybackExtras(markers: await ProviderIntroDB.filling(markers, episode: { await self.introDBKey(for: itemRef) }))
+    }
+
+    /// An episode's key for IntroDB: its series' IMDb id, season and number. Nil for anything else.
+    private func introDBKey(for itemRef: MediaItemRef) async -> ProviderIntroDB.EpisodeKey? {
+        guard let episode: JFItem = try? await client.get("Items/\(itemRef.itemID)"), episode.type == "Episode",
+              let seriesID = episode.seriesId, let season = episode.parentIndexNumber, let number = episode.indexNumber,
+              let series: JFItem = try? await client.get("Items/\(seriesID)"),
+              let imdb = ProviderIntroDB.imdbID(in: series.providerIds) else { return nil }
+        return ProviderIntroDB.EpisodeKey(seriesIMDbID: imdb, season: season, episode: number,
+                                          duration: JellyfinTicks.seconds(episode.runTimeTicks))
     }
 
     /// Trickplay sheets at the width nearest the 320 pt scrub still; nil when the version has none.
@@ -674,6 +697,8 @@ final class JellyfinProvider: MediaProvider, @unchecked Sendable {
             )
         )
         let sources = response.mediaSources ?? []
+        // No sources and an ErrorCode: the server said no (not allowed, stream limit).
+        if sources.isEmpty, let refusal = ServerRefusal(playbackErrorCode: response.errorCode) { throw refusal }
         let ranked = sources.map {
             JellyfinMediaMapper.mediaSource($0, itemID: itemRef.itemID, playSessionID: response.playSessionId,
                                             baseURL: baseURL, token: token)

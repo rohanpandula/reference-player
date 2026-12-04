@@ -6,7 +6,7 @@ say lives here. Where this file and `CLAUDE.md` (or `README.md`) disagree, this 
 fork. The folder and symbol names (`PrivateBuild/`, `PrivateSettings`, `Private.xcstrings`) are the
 overlay's historical names; they mean "this fork's", not "secret".
 
-This tree is upstream Rivulet `main@0e40b943` (`0e40b943ec7e61c9e7257f0f3c6a957e6c0d842b`), merged 2026-11-18, plus this fork's overlay.
+This tree is upstream Rivulet `v1.4.0-137` (`e8515009bf29303666bf49fb9029022906c94ccf`), merged 2026-12-02, plus this fork's overlay.
 
 ## What Reference means for changes
 
@@ -19,8 +19,8 @@ allows. Working rules:
    report) and never label output as more than it is. A format name on screen comes from evidence
    (the file, the engine's own log), not from a guess.
 3. Defaults for strangers stay conservative: a feature that renders or assumes hardware is off until
-   the user sets it, or is requested only when the device reports the hardware (Dolby Vision FEL is on
-   by default but asked for only on a Dolby Vision display). A fidelity feature fails back to
+   the user sets it, or is requested only when the device reports the hardware (Dual Layer is the
+   default Dolby Vision mode but is asked for only on a Dolby Vision display). A fidelity feature fails back to
    upstream's behaviour, never to something worse.
 4. No fidelity claim in docs or UI without a measurement on a device. "Not yet checked on hardware"
    stays in `.github/README.md` until it is no longer true.
@@ -43,6 +43,8 @@ allows. Working rules:
 - Never borrow upstream's signing identities, App Groups, App Attest keys, Worker credentials or
   telemetry destinations, and do not weaken an upstream access control. Upstream's hosted services
   (metadata Workers, trivia, scoreboard, diagnostics upload) stay refused (`PrivateBuildPolicy`).
+  So do Watch Together's public relays, which admit upstream's app by permission: the feature shows
+  only with a builder's own relay (`WatchTogetherRelayURL`, `WatchTogetherSession.isAvailable`).
 - The repository carries placeholder identifiers (`com.example.referenceplayer`, no team). A builder runs
   `PrivateBuild/configure.py` with their own; `configure.py --placeholder` puts the placeholders back
   before a change is committed. Never commit a real team ID or bundle prefix.
@@ -108,7 +110,7 @@ a fork string to upstream's `Localizable.xcstrings`; `PrivateBuild/SYNC.md` says
   the curves.
 - **HDR / DV.** P7 FEL on a DV panel takes the engine's dual-layer route (#345): `AetherPlayer`
   sets `preferDualLayerDolbyVision` from `AetherEngine.displayCapabilities.supportsDolbyVision`
-  (and the Dolby Vision FEL setting, on by default), because the engine does not check the panel
+  (and upstream's Dolby Vision setting, which this fork defaults to Dual Layer), because the engine does not check the panel
   itself. That route is the software host: height channels still render there (Height Speakers), but
   it has no AirPlay picture, and the engine refuses it over its real-time budget (UHD 30 fps plus a
   1080p EL). P7 MEL, and FEL that does not take the dual-layer route, is converted live to

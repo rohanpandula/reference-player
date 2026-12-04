@@ -21,20 +21,13 @@ final class DualLayerPlaybackTests: XCTestCase {
         XCTAssertEqual(playback(7, dv: true, hdr: true), .dualLayer)
     }
 
-    func test_profile7_softwareRoute_isDualLayer() {
-        let p = DolbyVisionPlayback(sourceProfile: 7, convertedTo81: false, onSoftwareRoute: true,
-                                    presentsDolbyVision: false, presentsHDR: false, dualLayerRouteTaken: true)
-        XCTAssertEqual(p, .dualLayer)
-        XCTAssertEqual(DolbyVisionPlayback(sourceProfile: 8, convertedTo81: false, onSoftwareRoute: true,
-                                           presentsDolbyVision: false, presentsHDR: false), .sdr)
-    }
-
     // Engine 7.57+ can decode a forward-only P7's base layer on the software host after refusing
     // the dual-layer route; only the route line proves composition.
     func test_profile7_softwareRoute_needsTakenRouteEvidence() {
         func software(_ taken: Bool?) -> DolbyVisionPlayback? {
             DolbyVisionPlayback(sourceProfile: 7, convertedTo81: false, onSoftwareRoute: true,
-                                presentsDolbyVision: false, presentsHDR: true, dualLayerRouteTaken: taken)
+                                presentsDolbyVision: false, presentsHDR: true, dualLayerRouteTaken: taken,
+                                needsRouteEvidence: true)
         }
         XCTAssertEqual(software(true), .dualLayer)
         XCTAssertEqual(software(false), .hdr10BaseLayer)

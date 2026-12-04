@@ -59,7 +59,7 @@ final class RootShellViewController: UIViewController {
         }
     }
 
-    /// The profile panel is up: the sidebar folds to its pill, which names the user.
+    /// The profile panel is up: the sidebar folds to its pill, which reads "Switch Profile".
     var profilePanelOpen = false {
         didSet {
             guard profilePanelOpen != oldValue, isViewLoaded else { return }
@@ -113,6 +113,15 @@ final class RootShellViewController: UIViewController {
         sidebar.setExpanded(false, animated: false)
         sidebar.view.isUserInteractionEnabled = false
         if let pendingSections { sidebar.setSections(pendingSections) }
+
+        // Above the content and the sidebar; a presented player covers it.
+        let loadingPill = LoadingPillView()
+        loadingPill.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(loadingPill)
+        NSLayoutConstraint.activate([
+            loadingPill.topAnchor.constraint(equalTo: view.topAnchor, constant: 40),
+            loadingPill.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+        ])
 
         sidebar.onTabSelected = { [weak self] tab in
             guard let self else { return }

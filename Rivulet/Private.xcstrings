@@ -111,6 +111,16 @@
       }
     },
     "Asks each service once whether it accepts your key, and says what each answered: accepted, refused, or not checked because the service was busy or out of reach." : {},
+    "Asks who is watching when you open Reference Video Player after being away: on the Home Screen, in another app or on the screensaver. Instant asks every time." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fragt, wer zuschaut, wenn du nach einer Pause zu Reference Video Player zurückkehrst: vom Home-Bildschirm, aus einer anderen App oder vom Bildschirmschoner. „Sofort“ fragt jedes Mal."
+          }
+        }
+      }
+    },
     "Asks you to press a few buttons and records what your remote sent, for Reference Video Player's diagnostics. Nothing about what you watch is included." : {
       "localizations" : {
         "de" : {
@@ -197,39 +207,9 @@
     },
     "Discover and Scores" : {},
     "Discover, recommendations and scores come from TMDB and MDBList with your own free keys. Without a key nothing is fetched from them. Your server's details show either way." : {},
-    "Dolby Vision FEL" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dolby Vision FEL"
-          }
-        }
-      }
-    },
-    "Dual Layer (FEL)" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zwei Ebenen (FEL)"
-          }
-        }
-      }
-    },
     "FEL, MEL and TrueHD Atmos Tags" : {},
     "Fetches the index again now. It also refreshes on its own at launch when the cached copy is older than six hours." : {},
     "Format Tags" : {},
-    "Height Speakers" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Höhenlautsprecher"
-          }
-        }
-      }
-    },
     "Home Assistant" : {},
     "Home Assistant Address" : {},
     "Home Assistant answered. Check that your playback sensor now shows a test report; the webhook id must match its playback integration package." : {
@@ -315,16 +295,6 @@
       }
     },
     "Integrations" : {},
-    "Keeps the height channels of object-based soundtracks, lossless over HDMI. Off plays 7.1 without them. Some soundtracks need 7.1.4 or 9.1.6." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Behält die Höhenkanäle objektbasierter Tonspuren bei, verlustfrei über HDMI. Bei „Aus“ wird 7.1 ohne sie wiedergegeben. Manche Tonspuren benötigen 7.1.4 oder 9.1.6."
-          }
-        }
-      }
-    },
     "Key Check" : {},
     "MDBList Key" : {},
     "Names DV FEL, DV MEL and TrueHD Atmos. Dolby Vision on a second video track plays as HDR and reads HDR beside DV FEL 2-track or DV MEL 2-track. Off shows plain badges." : {},
@@ -370,16 +340,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lire un film ou une série sur Reference Video Player"
-          }
-        }
-      }
-    },
-    "Plays the full Dolby Vision Profile 7 layer on a Dolby Vision TV, without AirPlay or Picture in Picture. Off plays it as 8.1." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Gibt die vollständige Ebene von Dolby Vision Profil 7 auf einem Dolby-Vision-Fernseher wieder, ohne AirPlay oder Bild-in-Bild. Bei „Aus“ wird Profil 7 als 8.1 wiedergegeben."
           }
         }
       }
@@ -512,6 +472,26 @@
         }
       }
     },
+    "Remove a user you added from Reference Video Player." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Einen hinzugefügten Benutzer aus Reference Video Player entfernen."
+          }
+        }
+      }
+    },
+    "Remove this user from Reference Video Player. The user stays on the server." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Diesen Benutzer aus Reference Video Player entfernen. Auf dem Server bleibt er erhalten."
+          }
+        }
+      }
+    },
     "Report Not Sent" : {},
     "Report Playback" : {},
     "Report Sent" : {},
@@ -577,22 +557,6 @@
       }
     },
     "Sends one test report now and says whether Home Assistant accepted it." : {},
-    "Shows the profile picker each time Reference Video Player opens, and when you come back after more than 30 seconds away: on the Home Screen, in another app or on the screensaver." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zeigt die Profilauswahl bei jedem Start von Reference Video Player und wenn du nach über 30 Sekunden zurückkehrst: vom Home-Bildschirm, aus einer anderen App oder vom Bildschirmschoner."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Affiche le sélecteur de profil à chaque ouverture de Reference Video Player et après plus de 30 secondes d’absence : écran d’accueil, autre app ou économiseur d’écran."
-          }
-        }
-      }
-    },
     "Sign in with the server, username and password from your IPTV provider (an Xtream Codes login). Reference Video Player loads the channels and guide." : {
       "localizations" : {
         "de" : {
@@ -655,28 +619,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Déconnecte votre compte Plex. Tous ses serveurs quittent Reference Video Player jusqu’à la prochaine connexion."
-          }
-        }
-      }
-    },
-    "Suggestions are off. Erase what Reference Video Player learned from what you watch, or keep it for if you turn them back on." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vorschläge sind deaktiviert. Lösche, was Reference Video Player aus deinem Sehverhalten gelernt hat, oder behalte es, falls du sie wieder aktivierst."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Οι προτάσεις είναι ανενεργές. Διάγραψε όσα έμαθε το Reference Video Player από τις προβολές σου ή κράτησέ τα για ενδεχόμενη επανενεργοποίηση."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Les suggestions sont désactivées. Effacez ce que Reference Video Player a appris de vos visionnages, ou gardez-le au cas où vous les réactiveriez."
           }
         }
       }
@@ -791,28 +733,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ο διακομιστής εκτελεί Jellyfin %1$@. Το Reference Video Player απαιτεί έκδοση %2$lld.%3$lld ή νεότερη."
-          }
-        }
-      }
-    },
-    "Turn off to remove this server from Reference Video Player: its libraries, Home rows, Continue Watching and Live TV. Your account stays signed in." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Schalte diese Option aus, um diesen Server aus Reference Video Player zu entfernen: seine Mediatheken, Reihen der Startseite, „Weiter ansehen“ und Live-TV. Dein Account bleibt angemeldet."
-          }
-        },
-        "el" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Απενεργοποίησε για αφαίρεση αυτού του διακομιστή από το Reference Video Player: βιβλιοθήκες, σειρές Αρχικής, Συνέχεια παρακολούθησης και ζωντανή τηλεόραση. Ο λογαριασμός παραμένει συνδεδεμένος."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Désactivez pour retirer ce serveur de Reference Video Player : bibliothèques, rangées d’Accueil, Reprendre la lecture et TV en direct. Votre compte reste connecté."
           }
         }
       }
@@ -1032,7 +952,8 @@
           }
         }
       }
-    }
+    },
+    "Your year on Reference Video Player: what you watched most, your biggest day and when you watch." : {}
   },
   "version" : "1.0"
 }

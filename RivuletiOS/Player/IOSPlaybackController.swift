@@ -25,6 +25,9 @@ protocol IOSPlaybackSession: AnyObject {
 /// PiP's restore button re-presents it, and closing PiP ends playback.
 @MainActor
 final class IOSPlaybackController: NSObject, ObservableObject {
+    /// One for the app: the phone's screens and the CarPlay scene start the same player.
+    static let shared = IOSPlaybackController()
+
     @Published var isPresented = false
     @Published private(set) var session: (any IOSPlaybackSession)?
     @Published private(set) var isPictureInPicturePossible = false
@@ -34,7 +37,7 @@ final class IOSPlaybackController: NSObject, ObservableObject {
     /// Why the last play failed, for the host's alert.
     @Published var playbackError: String?
 
-    /// Needed by Plex sessions; the host modifier supplies it.
+    /// Needed by Plex sessions; set at launch, because CarPlay can start the app with no window.
     weak var plex: PlexSession?
 
     /// The engine surface, kept here so it survives the view while PiP runs.
@@ -57,6 +60,8 @@ final class IOSPlaybackController: NSObject, ObservableObject {
 
     func start(_ newSession: any IOSPlaybackSession) {
         end()
+        // Music yields to a film and does not start over one (`MusicQueue.videoOwnsNowPlaying`).
+        NotificationCenter.default.post(name: .plexPlaybackStarted, object: nil)
         session = newSession
         let player = newSession.player
         let surface = AetherPlayer.makeRenderSurface()
@@ -64,6 +69,9 @@ final class IOSPlaybackController: NSObject, ObservableObject {
         self.surface = surface
         newSession.onItemChange = { [weak self] in self?.startNowPlaying() }
         observe(player)
+        (newSession as? IOSPlexPlayback)?.$nextEpisode
+            .sink { [weak self] in self?.nowPlaying.hasNext = $0 != nil }
+            .store(in: &cancellables)
         startNowPlaying()
         isPresented = true
         Task { await newSession.begin() }
@@ -91,6 +99,7 @@ final class IOSPlaybackController: NSObject, ObservableObject {
     /// Ends the session: final reports, player stop, PiP and Now Playing torn down.
     func end() {
         guard let session else { return }
+        NotificationCenter.default.post(name: .plexPlaybackStopped, object: nil)
         session.end()
         if let surface { session.player.unbind(surface: surface) }
         session.player.stop()
@@ -156,7 +165,8 @@ final class IOSPlaybackController: NSObject, ObservableObject {
                 play: { [weak self] in self?.session.map(IOSWatchTogether.play) },
                 pause: { [weak self] in self?.session.map(IOSWatchTogether.pause) },
                 skip: { [weak self] seconds in self?.session.map { IOSWatchTogether.skip($0, by: seconds) } },
-                seek: item.isLive ? nil : { [weak self] time in self?.session.map { IOSWatchTogether.seek($0, to: time) } }
+                seek: item.isLive ? nil : { [weak self] time in self?.session.map { IOSWatchTogether.seek($0, to: time) } },
+                next: item.isLive ? nil : { [weak self] in (self?.session as? IOSPlexPlayback)?.playNext() }
             ),
             skipBackward: back,
             skipForward: forward
@@ -225,8 +235,7 @@ extension IOSPlaybackController: AVPictureInPictureControllerDelegate {
 }
 
 extension View {
-    /// Applied once at the app root, inside the `PlexSession` environment:
-    /// presents the controller's player full screen.
+    /// Applied once at the app root: presents the controller's player full screen.
     func iosPlaybackHost(_ controller: IOSPlaybackController) -> some View {
         modifier(IOSPlaybackHost(controller: controller))
     }
@@ -234,15 +243,10 @@ extension View {
 
 private struct IOSPlaybackHost: ViewModifier {
     @ObservedObject var controller: IOSPlaybackController
-    @EnvironmentObject private var plex: PlexSession
 
     func body(content: Content) -> some View {
         content
             .environmentObject(controller)
-            .onAppear {
-                controller.plex = plex
-                IOSWatchTogether.install(controller: controller, plex: plex)
-            }
             .alert(
                 "Couldn't Play",
                 isPresented: Binding(get: { controller.playbackError != nil }, set: { if !$0 { controller.playbackError = nil } }),

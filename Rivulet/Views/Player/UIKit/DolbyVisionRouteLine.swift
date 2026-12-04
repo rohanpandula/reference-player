@@ -2,9 +2,9 @@
 // Reference Player addition: reading AetherEngine's Profile 7 route line ("DV P7 dual-layer route: ..."),
 // which AetherPlayer captures during a load. Plain strings only; no engine type is named here.
 //
-// What stays in upstream's PlayerInfoPaneViews.swift, because it cannot be added from outside:
-// the `.dualLayer` case and its title, and the dual-layer branches inside
-// `DolbyVisionPlayback.init?(sourceProfile:...)`. Notes on that init:
+// What stays in upstream's RivuletCore/Playback/PlaybackDetails.swift, because it cannot be added
+// from outside: the `dualLayerRouteTaken` argument of `DolbyVisionPlayback.init?(sourceProfile:...)`
+// and its two uses there. Notes on that init:
 // - A Profile 7 source shown as Dolby Vision without the 8.1 rewrite is on the engine's dual-layer
 //   route, which only FEL takes.
 // - videoFormat read SDR on the dual-layer route in #362; an unconverted P7 on the software route is it.

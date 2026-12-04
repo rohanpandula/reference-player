@@ -166,9 +166,10 @@ class PlexNetworkManager: NSObject, @unchecked Sendable {
 
             // 404 is an item the server deleted or rematched, 421 a connection
             // address now answered by another server (RIVULET-2): server state,
-            // so a log. Other 4xx can mean we sent a bad request, so capture.
+            // so a log, as is a guid lookup every caller tolerates failing. Other 4xx can mean we
+            // sent a bad request, so capture.
             let status = httpResponse.statusCode
-            if status == 404 || status == 421 {
+            if status == 404 || status == 421 || Self.isGuidLookup(url) {
                 SentryBridge.log(.warn, "Plex request returned \(status)", attributes: [
                     "component": "plex_network",
                     "error_type": "http",
@@ -203,6 +204,18 @@ class PlexNetworkManager: NSObject, @unchecked Sendable {
             return try await Self.decodeDetached(data)
         } catch {
             DiagLog.error(.network, "\(method) \(endpoint) decode failed (\(data.count) B): \(String(String(describing: error).prefix(300)))")
+
+            // A 2xx web page (a reverse proxy's Plex Web, a captive portal) is not our decode bug.
+            let head = String(decoding: data.prefix(64), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            if head.hasPrefix("<!doctype html") || head.hasPrefix("<html") {
+                SentryBridge.log(.warn, "Plex request returned HTML", attributes: [
+                    "component": "plex_network",
+                    "error_type": "html_body",
+                    "endpoint": endpoint,
+                    "method": method,
+                ])
+                throw error
+            }
 
             // Capture JSON decode errors to Sentry
             SentryBridge.capture(error: error) { scope in
@@ -628,7 +641,12 @@ class PlexNetworkManager: NSObject, @unchecked Sendable {
             ]
             guard let url = components.url else { throw PlexAPIError.invalidURL }
             let container: PlexMediaContainerWrapper = try await request(url, headers: plexHeaders(authToken: authToken))
-            items += container.MediaContainer.Metadata ?? []
+            // The section is named only on the container (PMS 1.43), so the hidden-library filter saw none.
+            items += (container.MediaContainer.Metadata ?? []).map { item in
+                var item = item
+                if item.librarySectionID == nil, item.librarySectionKey == nil { item.librarySectionID = Int(sectionId) }
+                return item
+            }
         }
         return items
     }
@@ -670,7 +688,9 @@ class PlexNetworkManager: NSObject, @unchecked Sendable {
             // Watchlist and Common Sense both key on the external tmdb:// guid,
             // and the Guid array is the only place a Plex-agent item carries one.
             URLQueryItem(name: "includeGuids", value: "1"),
-            URLQueryItem(name: "includeReviews", value: "1")
+            URLQueryItem(name: "includeReviews", value: "1"),
+            // Without it a version whose file was deleted looks playable (#645).
+            URLQueryItem(name: "checkFiles", value: "1")
         ]
 
         guard let url = components.url else {
@@ -717,11 +737,19 @@ class PlexNetworkManager: NSObject, @unchecked Sendable {
         return container.MediaContainer.Metadata?.first
     }
 
-    /// Every owned library item among `guids` (plex:// guids; the server indexes no external ones),
-    /// in one request: `/library/all` reads a comma list as any-of.
+    /// `/library/all?guid=`: a best-effort lookup. One server answering 400 is its state, not a bug.
+    nonisolated static func isGuidLookup(_ url: URL) -> Bool {
+        url.path == "/library/all"
+            && URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.contains { $0.name == "guid" } == true
+    }
+
+    /// Every owned library item among `guids`, in one request: `/library/all` reads a comma list as any-of.
+    /// The server matches only plex:// guids, but with `includeGuids` it returns each item's external ids,
+    /// so a caller can tell which TMDB title an item is (Discover).
     func findByGuids(serverURL: String, authToken: String, guids: [String]) async throws -> [PlexMetadata] {
         guard !guids.isEmpty, var components = URLComponents(string: "\(serverURL)/library/all") else { return [] }
-        components.queryItems = [URLQueryItem(name: "guid", value: guids.joined(separator: ","))]
+        components.queryItems = [URLQueryItem(name: "guid", value: guids.joined(separator: ",")),
+                                 URLQueryItem(name: "includeGuids", value: "1")]
         guard let url = components.url else { throw PlexAPIError.invalidURL }
         let container: PlexMediaContainerWrapper = try await request(url, headers: plexHeaders(authToken: authToken))
         return container.MediaContainer.Metadata ?? []
@@ -1221,9 +1249,10 @@ class PlexNetworkManager: NSObject, @unchecked Sendable {
             (data, response) = try await session.data(for: reportRequest)
         }
 
-        guard let httpResponse = response as? HTTPURLResponse,
-              (200...299).contains(httpResponse.statusCode) else {
-            throw PlexAPIError.invalidResponse
+        guard let httpResponse = response as? HTTPURLResponse else { throw PlexAPIError.invalidResponse }
+        // The status decides whether the offline queue keeps an entry.
+        guard (200...299).contains(httpResponse.statusCode) else {
+            throw PlexAPIError.httpError(statusCode: httpResponse.statusCode, data: data)
         }
         return Self.timelineTermination(in: data)
     }
@@ -2131,9 +2160,9 @@ class PlexNetworkManager: NSObject, @unchecked Sendable {
     /// Opens a transcode session with a `/decision` request carrying the same parameters.
     /// PMS can answer `start.m3u8` with 400 (measured on 1.43.4) or start a session that never
     /// muxes until a decision has run, so call this before the first playlist fetch.
-    /// Returns the server's verdict for the diagnostics, nil when it gave none.
+    /// Returns the server's verdict and any refusal, nil when it gave none.
     @discardableResult
-    func startTranscodeDecision(hlsURL: URL, headers: [String: String]) async -> String? {
+    func startTranscodeDecision(hlsURL: URL, headers: [String: String]) async -> PlexTranscodeDecision? {
         let startPath = "/video/:/transcode/universal/start.m3u8"
         guard var components = URLComponents(url: hlsURL, resolvingAgainstBaseURL: false),
               components.path.hasSuffix(startPath) else { return nil }
@@ -2150,7 +2179,7 @@ class PlexNetworkManager: NSObject, @unchecked Sendable {
             if let status = (response as? HTTPURLResponse)?.statusCode, status != 200 {
                 print("[Plex] Transcode decision returned HTTP \(status)")
             }
-            return Self.transcodeVerdict(in: data)
+            return Self.transcodeDecision(in: data)
         } catch {
             print("[Plex] Decision request failed: \(error.localizedDescription)")
             return nil
@@ -2159,12 +2188,54 @@ class PlexNetworkManager: NSObject, @unchecked Sendable {
 
     /// A decision body's codes and PMS's own sentence: "general=2000 transcode=4005: Cannot convert this item. …".
     nonisolated static func transcodeVerdict(in data: Data) -> String? {
+        transcodeDecision(in: data)?.verdict
+    }
+
+    nonisolated static func transcodeDecision(in data: Data) -> PlexTranscodeDecision? {
         guard let body = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let container = body["MediaContainer"] as? [String: Any],
               let general = container["generalDecisionCode"] else { return nil }
         let transcode = container["transcodeDecisionCode"].map { "\($0)" } ?? "none"
         let text = container["transcodeDecisionText"] ?? container["generalDecisionText"] ?? ""
-        return "general=\(general) transcode=\(transcode): \(text)"
+        return PlexTranscodeDecision(
+            verdict: "general=\(general) transcode=\(transcode): \(text)" + streamDecisions(in: container),
+            refusal: ServerRefusal.decision(
+                general: general as? Int, generalText: container["generalDecisionText"] as? String,
+                transcode: container["transcodeDecisionCode"] as? Int,
+                transcodeText: container["transcodeDecisionText"] as? String))
+    }
+
+    /// " [video copy hevc 4K, audio transcode aac]": whether the session copies or re-encodes.
+    private nonisolated static func streamDecisions(in container: [String: Any]) -> String {
+        guard let media = ((container["Metadata"] as? [[String: Any]])?.first?["Media"] as? [[String: Any]])?.first,
+              let streams = (media["Part"] as? [[String: Any]])?.first?["Stream"] as? [[String: Any]] else { return "" }
+        let parts = [(1, "video"), (2, "audio")].compactMap { type, name -> String? in
+            guard let stream = streams.first(where: { $0["streamType"] as? Int == type }) else { return nil }
+            let words = [name, stream["decision"] as? String ?? "?", stream["codec"] as? String,
+                         type == 1 ? media["videoResolution"] as? String : nil]
+            return words.compactMap { $0 }.joined(separator: " ")
+        }
+        return parts.isEmpty ? "" : " [\(parts.joined(separator: ", "))]"
+    }
+
+    /// What the server is doing with a running transcode, or nil when it has no such session.
+    func transcodeSessionStatus(serverURL: String, authToken: String, sessionId: String) async -> PlexTranscodeStatus? {
+        guard let url = URL(string: "\(serverURL)/transcode/sessions") else { return nil }
+        var headers = plexHeaders(authToken: authToken)
+        headers["Accept"] = "application/json"
+        guard let data = try? await requestData(url, headers: headers, timeout: 10) else { return nil }
+        return Self.transcodeStatus(in: data, sessionId: sessionId)
+    }
+
+    /// Measured on PMS 1.43.5: each `TranscodeSession.key` is the `session` the start URL carried.
+    nonisolated static func transcodeStatus(in data: Data, sessionId: String) -> PlexTranscodeStatus? {
+        guard let body = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let sessions = (body["MediaContainer"] as? [String: Any])?["TranscodeSession"] as? [[String: Any]],
+              let session = sessions.first(where: { ($0["key"] as? String)?.hasSuffix(sessionId) == true }) else { return nil }
+        return PlexTranscodeStatus(
+            videoDecision: session["videoDecision"] as? String, audioDecision: session["audioDecision"] as? String,
+            videoCodec: session["videoCodec"] as? String, speed: (session["speed"] as? NSNumber)?.doubleValue,
+            throttled: session["throttled"] as? Bool ?? false, hardware: session["transcodeHwRequested"] as? Bool ?? false)
     }
 
     /// The selected text subtitle of a `start.m3u8` transcode as one ASS document.
@@ -2217,9 +2288,14 @@ class PlexNetworkManager: NSObject, @unchecked Sendable {
     /// bandwidth (#423). Measured on PMS 1.43.5: a LAN direct play gets no `Session` (bandwidth 0)
     /// until a direct-play decision has run under the `X-Plex-Session-Identifier` its timeline sends.
     /// The wildcard profile makes the decision direct play whatever the file is; no transcoder starts.
+    /// Measured on PMS 1.43.5: without the subtitle profile and `DirectPlayStreamSelection` the server
+    /// refuses a selected subtitle, a sidecar, or a non-first audio track, rules for clients that can't
+    /// pick tracks. With them, 1099 of 1100 LAN titles were allowed.
+    /// Returns true when the server still refuses: that is its own rule (a remote limit), so the file would only fail.
+    @discardableResult
     func openDirectPlaySession(serverURL: String, authToken: String, ratingKey: String,
-                               mediaIndex: Int, sessionIdentifier: String) async {
-        guard var components = URLComponents(string: "\(serverURL)/video/:/transcode/universal/decision") else { return }
+                               mediaIndex: Int, sessionIdentifier: String) async -> Bool {
+        guard var components = URLComponents(string: "\(serverURL)/video/:/transcode/universal/decision") else { return false }
         components.queryItems = [
             URLQueryItem(name: "path", value: "/library/metadata/\(ratingKey)"),
             URLQueryItem(name: "mediaIndex", value: String(mediaIndex)),
@@ -2228,14 +2304,44 @@ class PlexNetworkManager: NSObject, @unchecked Sendable {
             URLQueryItem(name: "directPlay", value: "1"),
             URLQueryItem(name: "directStream", value: "0"),
             URLQueryItem(name: "X-Plex-Client-Profile-Name", value: "Generic"),
-            URLQueryItem(name: "X-Plex-Client-Profile-Extra",
-                         value: "add-direct-play-profile(type=videoProfile&protocol=http&container=*&videoCodec=*&audioCodec=*)"),
+            URLQueryItem(name: "X-Plex-Client-Profile-Extra", value: [
+                "add-direct-play-profile(type=videoProfile&protocol=http&container=*&videoCodec=*&audioCodec=*&subtitleCodec=*)",
+                // Plex's online trailers are `protocol="mp4"`; without this the server refuses them (#783).
+                "add-direct-play-profile(type=videoProfile&protocol=mp4&container=*&videoCodec=*&audioCodec=*&subtitleCodec=*)",
+                "add-direct-play-profile(type=subtitleProfile&container=*&subtitleCodec=*)",
+                "add-settings(DirectPlayStreamSelection=true)"
+            ].joined(separator: "+")),
             URLQueryItem(name: "X-Plex-Session-Identifier", value: sessionIdentifier)
         ]
-        guard let url = components.url else { return }
+        guard let url = PlexLiveTVChannel.finalizedLiveURL(components) else { return false }
         var headers = plexHeaders(authToken: authToken)
         headers["X-Plex-Session-Identifier"] = sessionIdentifier
-        _ = try? await requestData(url, method: "GET", headers: headers)
+        headers["Accept"] = "application/json"
+        guard let data = try? await requestData(url, method: "GET", headers: headers) else { return false }
+        let refused = Self.refusesDirectPlay(data)
+        if refused {
+            DiagLog.notice(.playback, "Direct-play decision refused: \(Self.directPlayDecisionText(data) ?? "no reason given")")
+        }
+        return refused
+    }
+
+    /// The server's reason for its decision, for the log.
+    nonisolated static func directPlayDecisionText(_ data: Data) -> String? {
+        guard let body = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let container = body["MediaContainer"] as? [String: Any] else { return nil }
+        let general = container["generalDecisionText"] as? String
+        let direct = container["directPlayDecisionText"] as? String
+        return container["directPlayDecisionCode"] as? Int == 1000 ? general : direct ?? general
+    }
+
+    /// Measured on PMS 1.43.5: an allowed decision carries `generalDecisionCode` 1000. A remote
+    /// bandwidth limit answers 2000 while `directPlayDecisionCode` still says 1000, so read the general code.
+    nonisolated static func refusesDirectPlay(_ data: Data) -> Bool {
+        guard let body = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let container = body["MediaContainer"] as? [String: Any],
+              let code = container["generalDecisionCode"] as? Int ?? container["directPlayDecisionCode"] as? Int
+        else { return false }
+        return code != 1000
     }
 
     /// Build thumbnail URL
@@ -2435,6 +2541,9 @@ class PlexNetworkManager: NSObject, @unchecked Sendable {
         }
         nonisolated struct LineupChannel: Codable {
             let id: String?
+            /// The grid's `channelIdentifier`, which the tune and the guide use. Usually `id`;
+            /// an XMLTV lineup can differ (#771).
+            let gridKey: String?
             let title: String?
             let callSign: String?
             let vcn: String?
@@ -2483,7 +2592,7 @@ class PlexNetworkManager: NSObject, @unchecked Sendable {
             return lineupChannels.map { channel in
                 GridMedia(
                     channelCallSign: channel.callSign,
-                    channelIdentifier: channel.id,
+                    channelIdentifier: channel.gridKey ?? channel.id,
                     channelThumb: channel.thumb,
                     // The grid's channelTitle is "<number> <name>". Same form
                     // here, so displayName strips the same thing from either.
@@ -3386,7 +3495,7 @@ class PlexNetworkManager: NSObject, @unchecked Sendable {
 
 // MARK: - URLSessionDelegate (SSL Certificate Handling)
 
-extension PlexNetworkManager: URLSessionDelegate {
+extension PlexNetworkManager: URLSessionTaskDelegate {
     /// Handle SSL certificate challenges for self-signed certificates
     nonisolated func urlSession(
         _ session: URLSession,
@@ -3394,6 +3503,13 @@ extension PlexNetworkManager: URLSessionDelegate {
         completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
     ) {
         PlexCertificateDelegate.answer(challenge, completionHandler: completionHandler)
+    }
+
+    nonisolated func urlSession(
+        _ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void
+    ) {
+        completionHandler(PlexCertificateDelegate.redirected(request, from: response.url))
     }
 }
 
@@ -3439,6 +3555,33 @@ nonisolated struct PlexLiveTVTuneResult: Sendable {
     /// channel needs the deinterlacing path; nil must be treated as "assume
     /// interlaced", since combing is far worse than a decode we didn't need.
     let videoScanType: String?
+}
+
+/// The server's answer to a transcode decision request.
+nonisolated struct PlexTranscodeDecision: Sendable {
+    let verdict: String
+    /// Set when the server says no (decision 2xxx); nil when it would play it.
+    let refusal: ServerRefusal?
+}
+
+/// A running transcode as `/transcode/sessions` reports it.
+nonisolated struct PlexTranscodeStatus: Sendable, Equatable {
+    let videoDecision: String?
+    let audioDecision: String?
+    let videoCodec: String?
+    /// Times real time; 0 while throttled (far enough ahead that it paused).
+    let speed: Double?
+    let throttled: Bool
+    let hardware: Bool
+
+    /// Converting, not throttled, and slower than the video plays.
+    var isBehind: Bool { !throttled && (speed ?? 1) < 1 }
+
+    var summary: String {
+        let speedText = speed.map { String(format: "%.1fx", $0) } ?? "?"
+        return "video=\(videoDecision ?? "?") \(videoCodec ?? "?") audio=\(audioDecision ?? "?") speed=\(speedText)"
+            + " throttled=\(throttled) hw=\(hardware)"
+    }
 }
 
 /// Universal-transcoder verdict for a tuned live session.

@@ -55,7 +55,8 @@ The settings below are available on Apple TV.
 A Profile 7 title can have a full enhancement layer (FEL). For such a title, the playback engine can
 decode the base layer and the enhancement layer and compose them itself. This is the engine's
 dual-layer route. Without this route, the player drops the enhancement layer. Settings > Playback >
-Dolby Vision FEL controls the route. The default is On.
+Dolby Vision controls the route. The setting is upstream's. This fork changes only the default: the
+default here is Dual Layer. The other choices are FEL Curves, Standard and HDR10.
 
 Limits:
 

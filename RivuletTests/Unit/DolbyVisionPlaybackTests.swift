@@ -22,8 +22,7 @@ final class DolbyVisionPlaybackTests: XCTestCase {
 
     func test_profile7_softwareRoute_isDualLayer() {
         let p = DolbyVisionPlayback(sourceProfile: 7, convertedTo81: false, onSoftwareRoute: true,
-                                    presentsDolbyVision: false, presentsHDR: false,
-                                    dualLayerRouteTaken: true)
+                                    presentsDolbyVision: false, presentsHDR: false)
         XCTAssertEqual(p, .dualLayer)
         XCTAssertEqual(DolbyVisionPlayback(sourceProfile: 8, convertedTo81: false, onSoftwareRoute: true,
                                            presentsDolbyVision: false, presentsHDR: false), .sdr)

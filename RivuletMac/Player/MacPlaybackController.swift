@@ -88,6 +88,8 @@ final class MacPlaybackController: NSObject, ObservableObject {
 
     func start(_ newSession: any MacPlaybackSession) {
         end()
+        // Music yields to a film and does not start over one (`MusicQueue.videoOwnsNowPlaying`).
+        NotificationCenter.default.post(name: .plexPlaybackStarted, object: nil)
         session = newSession
         let player = newSession.player
         let surface = AetherPlayer.makeRenderSurface()
@@ -99,6 +101,9 @@ final class MacPlaybackController: NSObject, ObservableObject {
             self?.startNowPlaying()
         }
         observe(newSession)
+        (newSession as? MacPlexPlayback)?.$nextEpisode
+            .sink { [weak self] in self?.nowPlaying.hasNext = $0 != nil }
+            .store(in: &cancellables)
         startNowPlaying()
         isPresented = true
         beginTask = Task { await newSession.begin() }
@@ -126,6 +131,7 @@ final class MacPlaybackController: NSObject, ObservableObject {
     /// Ends the session: final reports, player stop, PiP and Now Playing torn down.
     func end() {
         guard let session else { return }
+        NotificationCenter.default.post(name: .plexPlaybackStopped, object: nil)
         beginTask?.cancel()
         beginTask = nil
         session.end()
@@ -312,7 +318,8 @@ final class MacPlaybackController: NSObject, ObservableObject {
                 play: { [weak self] in self?.play() },
                 pause: { [weak self] in self?.pause() },
                 skip: { [weak self] seconds in self?.skip(by: seconds) },
-                seek: item.isLive ? nil : { [weak self] time in self?.seek(to: time) }
+                seek: item.isLive ? nil : { [weak self] time in self?.seek(to: time) },
+                next: item.isLive ? nil : { [weak self] in self?.plexSession?.playNext() }
             ),
             skipBackward: back,
             skipForward: forward

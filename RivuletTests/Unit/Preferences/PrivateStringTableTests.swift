@@ -14,13 +14,9 @@ import XCTest
 final class PrivateStringTableTests: XCTestCase {
 
     private static let movedGerman = [
-        "Dolby Vision FEL": "Dolby Vision FEL",
-        "Dual Layer (FEL)": "Zwei Ebenen (FEL)",
-        "Height Speakers": "Höhenlautsprecher",
-        "Keeps the height channels of object-based soundtracks, lossless over HDMI. Off plays 7.1 without them. Some soundtracks need 7.1.4 or 9.1.6.":
-            "Behält die Höhenkanäle objektbasierter Tonspuren bei, verlustfrei über HDMI. Bei „Aus“ wird 7.1 ohne sie wiedergegeben. Manche Tonspuren benötigen 7.1.4 oder 9.1.6.",
-        "Plays the full Dolby Vision Profile 7 layer on a Dolby Vision TV, without AirPlay or Picture in Picture. Off plays it as 8.1.":
-            "Gibt die vollständige Ebene von Dolby Vision Profil 7 auf einem Dolby-Vision-Fernseher wieder, ohne AirPlay oder Bild-in-Bild. Bei „Aus“ wird Profil 7 als 8.1 wiedergegeben.",
+        "Upstream Release History": "Upstream-Versionsverlauf",
+        "Welcome to Reference Video Player": "Willkommen bei Reference Video Player",
+        "Remove a user you added from Reference Video Player.": "Einen hinzugefügten Benutzer aus Reference Video Player entfernen.",
     ]
 
     private func german() throws -> Bundle {
@@ -45,8 +41,7 @@ final class PrivateStringTableTests: XCTestCase {
     }
 
     func test_englishResolvesToTheKey() {
-        XCTAssertEqual(String(localized: "Height Speakers", table: "Private", locale: Locale(identifier: "en")), "Height Speakers")
-        XCTAssertEqual(DolbyVisionPlayback.dualLayer.title, "Dual Layer (FEL)")
+        XCTAssertEqual(String(localized: "Upstream Release History", table: "Private", locale: Locale(identifier: "en")), "Upstream Release History")
     }
 
     func test_brandingKeepsTheExistingTranslations() throws {
@@ -66,7 +61,8 @@ final class PrivateStringTableTests: XCTestCase {
 
     @MainActor
     func test_settingsDescriptionsUseTheForkName() {
-        for (id, descriptor) in SettingsDescriptorStore.descriptors {
+        // leaveTip is upstream's text for upstream's tip jar; tvOS has no Leave a Tip row in this fork.
+        for (id, descriptor) in SettingsDescriptorStore.descriptors where id != "leaveTip" {
             XCTAssertFalse(descriptor.description.contains("Rivulet"), id)
         }
         XCTAssertTrue(SettingsDescriptorStore.descriptor(for: "appIcon")?.description.contains("Reference Video Player") == true)

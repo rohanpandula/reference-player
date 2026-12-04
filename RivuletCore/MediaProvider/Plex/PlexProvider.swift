@@ -82,7 +82,7 @@ final class PlexProvider: MediaProvider, @unchecked Sendable {
     func items(in library: MediaLibrary, sort: SortOption, filter: LibraryFilter, page: Page) async throws -> PagedResult<MediaItem> {
         try await plexCall {
             let result = try await libraryMetadataPage(
-                sectionID: library.id, sort: plexSortString(for: sort), filter: filter,
+                sectionID: library.id, kind: library.kind, sort: plexSortString(for: sort), filter: filter,
                 start: page.offset, size: page.limit, followCollections: includesCollections
             )
             let mapped = result.items.map {
@@ -98,18 +98,21 @@ final class PlexProvider: MediaProvider, @unchecked Sendable {
     /// One page of a section's raw items; `sort` is a Plex sort key. iOS's library grid reads these too.
     /// `followCollections` applies the library's Collections setting, which only a title sort honors.
     func libraryMetadataPage(
-        sectionID: String, sort: String?, filter: LibraryFilter, start: Int, size: Int, followCollections: Bool
+        sectionID: String, kind: MediaLibrary.LibraryKind, sort: String?, filter: LibraryFilter, start: Int, size: Int, followCollections: Bool
     ) async throws -> (items: [PlexMetadata], totalSize: Int?) {
         try await networkManager.getLibraryItemsWithTotal(
             serverURL: serverURL, authToken: authToken, sectionId: sectionID, start: start, size: size, sort: sort,
-            followCollectionMode: followCollections, filters: Self.filterQuery(filter)
+            followCollectionMode: followCollections, filters: Self.filterQuery(filter, showLibrary: kind == .shows)
         )
     }
 
-    /// `/all`'s `unwatched`, `genre` (tag id) and `decade` (first year) parameters.
-    nonisolated static func filterQuery(_ filter: LibraryFilter) -> [URLQueryItem] {
+    /// `/all`'s unwatched, `genre` (tag id) and `decade` (first year) parameters. A show's `unwatched`
+    /// reads the show's own view count, so a show marked watched elsewhere passes; `unwatchedLeaves` counts episodes (#673).
+    nonisolated static func filterQuery(_ filter: LibraryFilter, showLibrary: Bool) -> [URLQueryItem] {
         var query: [URLQueryItem] = []
-        if filter.unwatchedOnly { query.append(URLQueryItem(name: "unwatched", value: "1")) }
+        if filter.unwatchedOnly {
+            query.append(URLQueryItem(name: showLibrary ? "unwatchedLeaves" : "unwatched", value: "1"))
+        }
         if let genre = filter.genre { query.append(URLQueryItem(name: "genre", value: genre.id)) }
         if let decade = filter.decade { query.append(URLQueryItem(name: "decade", value: "\(decade)")) }
         return query
@@ -432,7 +435,7 @@ final class PlexProvider: MediaProvider, @unchecked Sendable {
     // MARK: - Titles by external id
 
     /// The server's items for `titles`, in title order, as Plex returns them. A title with a plex:// guid
-    /// is asked for as is; one with only a TMDB id first gets its guid from plex.tv. iOS Home's heroes read these.
+    /// is asked for as is; one with only a TMDB id first gets its guid from plex.tv. Home's heroes and Discover read these.
     func ownedMetadata(matching titles: [TitleMatch]) async throws -> [PlexMetadata] {
         let guids = await PlexTrendingHero.guids(for: titles, accountToken: await accountToken(), lookup: guidLookup)
         guard !guids.isEmpty else { return [] }
@@ -509,22 +512,25 @@ final class PlexProvider: MediaProvider, @unchecked Sendable {
     /// `PlexUserRating.isFavorite` and Music's favorites filter have it.
     var supportsFavorites: Bool { true }
 
+    /// A music library's favorites are its albums (type 9; the section's default listing is artists).
     func favorites(in library: MediaLibrary, limit: Int) async throws -> [MediaItem] {
         try await plexCall {
-            let threshold = Int(PlexUserRating.favoriteStarThreshold * PlexUserRating.starScale)
             let result = try await networkManager.getLibraryItemsWithTotal(
                 serverURL: serverURL, authToken: authToken,
                 sectionId: library.id,
                 size: limit,
                 sort: "titleSort",
-                // ">>=" is Plex's "greater than", as in Music's favorites filter.
-                filters: [URLQueryItem(name: "userRating>>", value: "\(threshold)")]
+                type: Self.favoritesType(library.kind),
+                filters: [PlexUserRating.favoriteQueryItem]
             )
             return result.items.map {
                 PlexMediaMapper.item($0, providerID: id, serverURL: serverURL, authToken: authToken)
             }
         }
     }
+
+    /// Plex's album type for a music library, nil (the section's own) otherwise.
+    static func favoritesType(_ kind: MediaLibrary.LibraryKind) -> Int? { kind == .music ? 9 : nil }
 
     /// Five stars, or no rating, as `PlexMusicProvider.setFavorite` does.
     func setFavorite(_ favorite: Bool, for ref: MediaItemRef) async throws {
@@ -845,7 +851,7 @@ final class PlexProvider: MediaProvider, @unchecked Sendable {
         case .addedAtAsc: return "addedAt:asc"
         case .releaseDateAsc: return "originallyAvailableAt:asc"
         case .lastContentAddedDesc: return "episode.addedAt:desc"
-        case .ratingDesc: return "rating:desc"
+        case .ratingDesc: return LibrarySortOption.ratingDesc.apiParameter
         }
     }
 }

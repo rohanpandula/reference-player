@@ -14,6 +14,8 @@ struct IOSPlexHomeHero: View {
     /// Side safe-area insets the artwork runs under, such as iPhone Duo's side bars.
     var bleed = EdgeInsets()
     @Binding var selection: MediaItemRef?
+    /// A page's artwork is on screen.
+    var onPageShown: ((MediaItemRef) -> Void)?
     /// iPhone Duo's fold runs down the middle, so the dots sit at the leading margin.
     @State private var dotsLeading = false
     /// Video plays only while the hero is on screen and its page is at rest.
@@ -105,6 +107,7 @@ struct IOSPlexHomeHero: View {
                     ForEach(items) { item in
                         // Pages take the pager's own width, so they always match its paging step.
                         IOSItemArtwork(item: item, kind: .backdrop, width: pageWidth, aspectRatio: 16 / 9, swapsTitledBackdrop: true)
+                            .environment(\.onArtworkShown, onPageShown.map { report in { report(item.id) } })
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .clipped()
                             .visualEffect { content, proxy in
@@ -158,6 +161,10 @@ private struct IOSPlexHeroControls: View {
     let item: MediaItem
     let isWide: Bool
     @Environment(\.plexActions) private var actions
+    @Environment(\.heroCopies) private var copies
+
+    /// What Play and Details reach: your copy of a Discover title when a server has it.
+    private var target: MediaItem { copies[item.ref] ?? item }
 
     private var metadataLine: String {
         [item.episodeCode ?? item.year.map(String.init), item.genres?.first]
@@ -178,14 +185,16 @@ private struct IOSPlexHeroControls: View {
 
             HStack(spacing: 12) {
                 // Play shows only where `IOSPlaybackGate` allows it.
-                if IOSPlaybackGate.canPlay(item.ref) {
-                    Button { actions.play(item) } label: {
-                        Label(item.isInProgress ? "Resume" : "Play", systemImage: "play.fill")
-                            .overlay { if actions.preparingID == item.ref.actionKey { ProgressView() } }
+                if IOSPlaybackGate.canPlay(target.ref) {
+                    Button { actions.play(target) } label: {
+                        Label(target.isInProgress ? "Resume" : "Play", systemImage: "play.fill")
+                            .overlay { if actions.preparingID == target.ref.actionKey { ProgressView() } }
                     }
                     .buttonStyle(.glassProminent)
+                } else if target.isMetadataOnly {
+                    IOSHeroWatchlistButton(item: item)
                 }
-                NavigationLink(value: IOSPlexDetailRoute(item: item, scope: "hero")) {
+                NavigationLink(value: IOSPlexDetailRoute(item: target, scope: "hero", source: item)) {
                     Label("Details", systemImage: "info.circle")
                 }
                 .buttonStyle(.glass)
@@ -212,6 +221,32 @@ private struct IOSPlexHeroControls: View {
                 .font(.subheadline)
                 .foregroundStyle(.white.opacity(0.85))
                 .lineLimit(1)
+        }
+    }
+}
+
+extension EnvironmentValues {
+    /// Discover: your copy of a hero title (TMDB's), which its Play and Details reach. Empty elsewhere.
+    @Entry var heroCopies: [MediaItemRef: MediaItem] = [:]
+}
+
+/// A TMDB title's main button (Discover's hero): it has nothing to play, as on its page.
+private struct IOSHeroWatchlistButton: View {
+    let item: MediaItem
+    @EnvironmentObject private var browse: BrowseStore
+    @Environment(\.plexActions) private var actions
+    /// Redraws when the list changes, which is where a TMDB title's answer comes from.
+    @ObservedObject private var watchlist = PlexWatchlistService.shared
+
+    var body: some View {
+        if browse.supportsWatchlist(item) {
+            let onList = browse.isOnWatchlist(item)
+            let label: LocalizedStringKey = onList ? "Remove from Watchlist" : "Add to Watchlist"
+            Button { actions.setWatchlisted(item, !onList) } label: {
+                Label("Watchlist", systemImage: onList ? "checkmark" : "plus")
+            }
+            .buttonStyle(.glassProminent)
+            .accessibilityLabel(label)
         }
     }
 }

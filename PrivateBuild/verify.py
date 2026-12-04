@@ -2,7 +2,7 @@
 """Fail-closed source/configuration guard for this fork's reviewed baseline.
 
 Contract: upstream Rivulet plus the restored FEL/Height Speakers code on the engine upstream
-pins, AetherEngine 7.69.0 with its bed-regression audio.
+pins (`PINS` below).
 
 This is deliberately not a Swift compiler, a licence opinion, or an HDMI test.
 Keep these expectations independent of UPSTREAM.json: changing a manifest must
@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 from typing import Optional
 
-BASELINE = "0e40b943ec7e61c9e7257f0f3c6a957e6c0d842b"  # upstream main@0e40b943, the last upstream release merged into this fork
+BASELINE = "e8515009bf29303666bf49fb9029022906c94ccf"  # upstream v1.4.0-137, the last upstream release merged into this fork
 LOCK = Path("Rivulet.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved")
 # Reviewed source, pinned byte for byte (sha256). These two files decide what may reach upstream's
 # Workers and where the user's own TMDB and MDBList keys may be sent. Any edit to either, a comment
@@ -36,8 +36,8 @@ REVIEWED_SOURCES = {
 TRAITS = {"DualLayerDolbyVision", "DolbyVisionFelCurves", "DolbyVisionStillReshaping", "TrueHDObjectAudio", "DTSXObjectAudio"}
 # identity: (source URL, semantic version or None, immutable Git revision)
 PINS = {
-    "aetherengine": ("https://github.com/superuser404notfound/AetherEngine", "7.69.0", "a7aaa8d1f1e47c1bb171b376cdd336ccc136f44e"),
-    "ffmpegbuild": ("https://github.com/superuser404notfound/FFmpegBuild", "3.15.0", "d445e6daa180db73f12d47606a00c914f682e278"),
+    "aetherengine": ("https://github.com/superuser404notfound/AetherEngine", "7.78.0", "be269bb8ce92bd983bb9210636accbbc88060b70"),
+    "ffmpegbuild": ("https://github.com/superuser404notfound/FFmpegBuild", "3.19.3", "719c466b737f227b491a3a2c63083dbac1969336"),
     "fluidaudio": ("https://github.com/FluidInference/FluidAudio", None, "1b0ed50d686873128a4129b3510ce3914c849bab"),
     "libassbuild": ("https://github.com/l984-451/LibassBuild", "0.17.5-2", "434a18a439ece78631d671cce0ee7bab1622f725"),
     "libdovi": ("https://github.com/superuser404notfound/LibDovi", "2.2.0", "caff700968700467c089a3f38c8b4180620518b5"),
@@ -57,8 +57,9 @@ PINS = {
 # (an early return or a wrapping `if false` above it passes). A missing private `case` fails the build
 # on its own; those lines are listed anyway, because a merge that "fixes" the build with an empty
 # answer instead of the forwarding call compiles and shows nothing.
-# The four private Settings pages, as the forwarding `case` lines in upstream's switches name them.
-PRIVATE_PAGES = r"case\s+\.heightSpeakersPicker,\s*\.homeAssistant,\s*\.formatTags,\s*\.metadataKeys\s*:\s*return\s+"
+# The three private Settings pages, as the forwarding `case` lines in upstream's switches name them.
+# (Height Speakers was the fourth until upstream 1.4.0 brought its own page back.)
+PRIVATE_PAGES = r"case\s+\.homeAssistant,\s*\.formatTags,\s*\.metadataKeys\s*:\s*return\s+"
 HOOKS = (
     ("Rivulet.xcodeproj/project.pbxproj", None,
      r'(?:"ASSETCATALOG_COMPILER_APPICON_NAME\[sdk=appletv\*\]"\s*=\s*ReferencePlayer;[\s\S]*?){2}',
@@ -67,8 +68,11 @@ HOOKS = (
      r'if\s+icon\s*==\s*\.standard\s*\{\s*return\s+UIImage\(named:\s*"ReferencePlayerIconPreview"\)\s*\}',
      "the default icon preview shows upstream's artwork"),
     ("Rivulet/Views/Components/UIKit/LaunchSplashView.swift", None,
-     r'private\s+let\s+art\s*=\s*UIImage\(named:\s*"ReferencePlayerLaunchMark"\)\?\.cgImage',
+     r'river:\s*UIImage\(named:\s*"ReferencePlayerLaunchMark"\)\?\.cgImage',
      "the launch splash shows upstream's artwork"),
+    # Upstream's pen follows the outline of upstream's R, so over this fork's mark it would draw the wrong letter.
+    ("Rivulet/Views/Components/UIKit/LaunchSplashView.swift", None, r"reduceMotion:\s*true\)",
+     "the launch splash draws upstream's R outline over the Reference Player mark"),
     ("Rivulet/Views/Player/UniversalPlayerViewModel.swift", "func updatePlaybackState(", r"reportToHomeAssistant\(\s*state\s*\)\s*\{\s*\[weak self\]\s*in\s*self\?\.isSwappingItem\s*\?\?\s*false\s*\}",
      "Home Assistant no longer hears play, pause or stop"),
     ("Rivulet/Views/Player/UniversalPlayerViewModel.swift", "func stopPlayback(", r"endHomeAssistantSession\(\)",
@@ -77,6 +81,8 @@ HOOKS = (
      "Home Assistant keeps showing a Jellyfin/Emby title as playing after its reporter stops"),
     ("Rivulet/Views/Player/UniversalPlayerViewModel.swift", "deinit {", r"HomeAssistantReporter\.shared\.end\(\)",
      "Home Assistant keeps showing a torn-down player as playing"),
+    ("Rivulet/RivuletApp.swift", "init() {", r"PrivatePlaybackDefaults\.register\(\)",
+     "Profile 7 starts on upstream's FEL Curves instead of Dual Layer, and an old FEL Off is forgotten"),
     ("Rivulet/RivuletApp.swift", "init() {", r"PrivateLaunch\.startFormatIndex\(\)",
      "the format index never starts: no FEL/MEL badges and no refresh"),
     ("Rivulet/Config/PrivateLaunch.swift", "static func startFormatIndex(", r"FormatIndexStore\.shared\.startup\(\)",
@@ -94,7 +100,7 @@ HOOKS = (
     ("Rivulet/Views/Media/MediaDetail/UIKit/MediaItemDetailPageViewController.swift", "func viewDidLoad(",
      r"publisher\(for:\s*FormatIndexStore\.didChange\)[\s\S]{0,300}?rebuildBadgeRow\(",
      "the episode page's FEL/MEL badge ignores format index changes"),
-    ("Rivulet/Services/Plex/Playback/AetherPlayer.swift", "var dolbyVisionPlayback:", r"dualLayerRouteTaken:\s*dolbyVisionDualLayerRouteTaken",
+    ("Rivulet/Services/Plex/Playback/AetherPlayer.swift", "var dolbyVisionPlayback:", r"dualLayerRouteTaken:\s*dolbyVisionDualLayerRouteTaken,\s*needsRouteEvidence:\s*true",
      "the Details pane cannot tell a composed FEL picture from the base layer"),
     ("Rivulet/Services/Plex/Playback/AetherPlayer.swift", "var dolbyVisionPlayback:", r"onSoftwareRoute:\s*isOnSoftwareRoute",
      "the Details pane loses the software (dual-layer) route"),
@@ -108,8 +114,8 @@ HOOKS = (
     # The private code that reads the engine is one extension at the end of AetherPlayer.swift; these
     # are the calls into it from upstream's loadFile, and the order the load depends on.
     ("Rivulet/Services/Plex/Playback/AetherPlayer.swift", "private func loadFile(",
-     r"let\s+privateLoad\s*=\s*applyPrivateLoadOptions\(to:\s*&options\)",
-     "Height Speakers and the FEL route never reach the engine's load options"),
+     r"let\s+privateLoad\s*=\s*privateLoadSettings\(\)",
+     "the route line's report loses the Height Speakers and Dolby Vision settings (the build fails without it)"),
     ("Rivulet/Services/Plex/Playback/AetherPlayer.swift", "private func loadFile(",
      r"let\s+p7Route\s*=\s*Self\.beginP7RouteCapture\(\)",
      "the engine's log handler is never set to catch the Profile 7 route line"),
@@ -125,8 +131,11 @@ HOOKS = (
      "the per-title reset or the route-line read no longer brackets the engine load"),
     ("Rivulet/Services/Plex/Playback/AetherPlayer.swift", "func resetPrivateLoadState(", r"dolbyVisionDualLayerRouteTaken\s*=\s*nil",
      "a new title keeps the previous title's Dual Layer evidence"),
-    ("Rivulet/Views/Player/UIKit/PlayerInfoPaneViews.swift", "init?(sourceProfile:",
-     r"if\s+sourceProfile\s*==\s*7,\s*!convertedTo81,\s*onSoftwareRoute,\s*dualLayerRouteTaken\s*==\s*true\s*\{\s*self\s*=\s*\.dualLayer\s*\}",
+    ("RivuletCore/WatchTogether/WatchTogetherSession.swift", "func makeParty(",
+     r"guard\s+let\s+relays\s*=\s*Self\.relays\s+else\s*\{\s*throw\b",
+     "Watch Together opens rooms on relays whose permission is upstream's"),
+    ("RivuletCore/Playback/PlaybackDetails.swift", "init?(sourceProfile:",
+     r"if\s+sourceProfile\s*==\s*7,\s*!convertedTo81,\s*onSoftwareRoute,\s*dualLayerRouteTaken\s*\?\?\s*!needsRouteEvidence\s*\{\s*self\s*=\s*\.dualLayer\s*\}",
      "the Details pane never says Dual Layer for a composed FEL picture"),
     ("Rivulet/Services/Plex/Playback/AetherPlayer.swift", "func probeEnhancementLayer(",
      r"if\s+let\s+layer\s*\{\s*self\.dolbyVisionEnhancementLayer\s*=\s*layer\s*\}",
@@ -139,24 +148,29 @@ HOOKS = (
      "a new title shows the previous title's heights"),
     # Settings: the private pages, rows and descriptions live in PrivateSettingsContent.swift; these
     # are the only lines that reach them from upstream's three Settings files.
-    ("Rivulet/Views/Settings/SettingsModels.swift", None, r"case\s+heightSpeakersPicker,\s*homeAssistant,\s*formatTags,\s*metadataKeys\b",
+    ("Rivulet/Views/Settings/SettingsModels.swift", None, r"case\s+homeAssistant,\s*formatTags,\s*metadataKeys\b",
      "the private Settings pages are gone (the build fails without them)"),
     ("Rivulet/Views/Settings/SettingsModels.swift", "var title: String {", PRIVATE_PAGES + r"PrivateSettings\.title\(for:\s*self\)",
      "the private Settings pages have no title"),
     ("Rivulet/Views/Settings/UIKit/SettingsPageModels.swift", "private static func allRows(for page:",
      PRIVATE_PAGES + r"PrivateSettings\.rows\(for:\s*page\)",
-     "the Height Speakers, Home Assistant, Format Tags and Discover and Scores pages open empty"),
+     "the Home Assistant, Format Tags and Discover and Scores pages open empty"),
     ("Rivulet/Views/Settings/UIKit/SettingsPageModels.swift", "private static var playback:",
      r"\]\s*\+\s*PrivateSettings\.integrationRows\s*\+\s*\[",
      "Settings has no way into Home Assistant, Format Tags or Discover and Scores"),
-    ("Rivulet/Views/Settings/UIKit/SettingsPageModels.swift", "private static var playback:",
-     r"\]\s*\+\s*PrivateSettings\.homeTheaterRows\s*\+\s*\[",
-     "Settings has no Dolby Vision FEL switch and no Height Speakers picker"),
+    # Upstream's own rows since 1.4.0. They are listed because upstream removed both once (60bc2b23), and a
+    # merge that removes them again compiles: the fork's reason to exist would go with them.
+    ("Rivulet/Views/Settings/UIKit/SettingsPageModels.swift", "private static var selfBuiltHomeTheaterRows:",
+     r"if\s+AetherPlayer\.buildsHeightAudio\s*\{[\s\S]*?\.navigationValue\(\.heightSpeakersPicker",
+     "Settings has no Height Speakers picker"),
+    ("Rivulet/Views/Settings/UIKit/SettingsPageModels.swift", "private static var dolbyVisionRows:",
+     r"\.navigationValue\(\.dolbyVisionPicker",
+     "Settings has no Dolby Vision picker, so Dual Layer cannot be chosen or left"),
+    ("Rivulet/Views/Settings/UIKit/SettingsPageModels.swift", "private static var dolbyVisionPicker:",
+     r"DolbyVisionProfile7Mode\.choices\(dualLayerBuilt:\s*AetherPlayer\.buildsFEL\)",
+     "the Dolby Vision picker never offers Dual Layer"),
     ("Rivulet/Views/Settings/SettingsDescriptors.swift", None, r"\]\.merging\(\s*PrivateSettings\.descriptors\s*\)",
      "the private Settings rows lose their descriptions in the left panel"),
-    ("Rivulet/Views/Settings/SettingsDescriptors.swift", "static func descriptor(for id:",
-     r'if\s+id\.hasPrefix\("hs_"\)\s*\{\s*return\s+descriptors\["heightSpeakers"\]\s*\}',
-     "the Height Speakers choices lose their description"),
     ("Rivulet/Views/Settings/SettingsDescriptors.swift", "static func pageInfo(for page:",
      PRIVATE_PAGES + r"PrivateSettings\.pageInfo\(for:\s*page\)",
      "the private Settings pages lose their panel icon and colour"),
@@ -282,6 +296,12 @@ STOCK_IDENTITY_ALLOWED = {
     ("TopShelfExtension/ContentProvider.swift",
      'private let logger = Logger(subsystem: "com.gstudios.rivulet.TopShelfExtension", category: "ContentProvider")'):
         "a log subsystem name, not an identity",
+    ("RivuletCore/TipJar.swift", '"com.gstudios.rivulet.tip.small",'):
+        "upstream's StoreKit product id: no such product exists under this fork's bundle ID, and tvOS has no Leave a Tip row here",
+    ("RivuletCore/TipJar.swift", '"com.gstudios.rivulet.tip.medium",'): "as above",
+    ("RivuletCore/TipJar.swift", '"com.gstudios.rivulet.tip.large",'): "as above",
+    ("RivuletCore/WatchTogether/WatchTogetherSession.swift", 'nonisolated static let extKey = "com.gstudios.rivulet"'):
+        "the key Watch Together's shared room messages are filed under, so rooms work with upstream's app; not this app's identity",
     ("RivuletTests/Unit/Siri/PrivateDeepLinkSchemeTests.swift", 'XCTAssertNil(RivuletLink(url: URL(string: "rivulet://play/1")!))'):
         "asserts the stock scheme is refused",
 }
@@ -452,16 +472,17 @@ def verify(root: Path, require_signing: bool = False,
 
     player = without_comments(read("Rivulet/Services/Plex/Playback/AetherPlayer.swift"))
     check(bool(re.search(r"audioBridgeMode\s*:\s*\.lossless", player)), "The VOD audio bridge is no longer configured losslessly")
-    check(bool(re.search(r"if\s+Self\.buildsHeightAudio,\s+let\s+heightLayout\s*\{\s*options\.objectAudioRendering\s*=\s*\.render\(heightLayout\)\s*\}", player)),
+    # Upstream's load code since 1.4.0 (the fork's own copy is gone). Checked because upstream removed it once.
+    check(bool(re.search(r"forKey:\s*Self\.heightSpeakersKey\)[^{]*\{\s*options\.objectAudioRendering\s*=\s*\.render\(layout\)\s*\}", player)),
           "The existing Height Speakers setting is not wired to objectAudioRendering.render")
-    check(bool(re.search(r"options\.preferDualLayerDolbyVision\s*=\s*Self\.buildsFEL\s*&&\s*panelDV\s*&&\s*felOn", player)),
+    check(bool(re.search(r"options\.preferDualLayerDolbyVision\s*=\s*dv\.dualLayer\s*&&\s*Self\.displaySupportsDolbyVision", player)),
           "The existing FEL setting is not wired to the full dual-layer route")
-    check("Self.heightSpeakersKey" in player and "Self.dolbyVisionFELKey" in player,
+    check("Self.heightSpeakersKey" in player and "DolbyVisionProfile7Mode.current()" in player,
           "The existing playback preferences must remain connected")
     defaults = without_comments(read("Rivulet/Config/PrivatePlaybackDefaults.swift"))
-    check(bool(re.search(r"AetherPlayer\.dolbyVisionFELKey\s*:\s*true", defaults))
-          and "AetherPlayer.heightSpeakersKey" not in defaults,
-          "Defaults must remain FEL on and Height Speakers unregistered (Off) (without rewriting the player)")
+    check(bool(re.search(r"oldSwitch\s*==\s*false\s*\?\s*\.foldCurves\s*:\s*\.dualLayer\b", defaults))
+          and "heightSpeakersKey" not in defaults,
+          "Defaults must remain Dual Layer and Height Speakers unregistered (Off) (without rewriting the player)")
     # Nothing on anyone's network is contacted until a user configures it: no built-in index URL or
     # Home Assistant address, and Format Tags and reporting both start off.
     index = without_comments(read("RivuletCore/Integrations/FormatIndex.swift"))
@@ -472,10 +493,6 @@ def verify(root: Path, require_signing: bool = False,
     check(bool(re.search(r'static\s+let\s+defaultAddress\s*=\s*""', reporter))
           and bool(re.search(r"get\s*\{\s*UserDefaults\.standard\.bool\(forKey:\s*Keys\.enabled\)\s*\}", reporter)),
           "Home Assistant reporting must have no built-in address and default Off")
-    app = without_comments(read("Rivulet/RivuletApp.swift"))
-    registered = app.find("PrivatePlaybackDefaults.register()")
-    migrated = app.find("AetherPlayer.settleFELDefault(")
-    check(0 <= registered < migrated, "Register private defaults before the upstream FEL migration")
 
     sources: dict[str, str] = {}
     for path, scope, pattern, dark in HOOKS:
@@ -509,6 +526,8 @@ def verify(root: Path, require_signing: bool = False,
     policy = without_comments(read("RivuletCore/Config/PrivateBuildPolicy.swift"))
     check(bool(re.search(r"static\s+let\s+allowsUpstreamHostedServices\s*=\s*false\b", policy)),
           "Upstream hosted services must remain disabled for this separately signed fork")
+    check(".public()" not in without_comments(read("RivuletCore/WatchTogether/WatchTogetherSession.swift")),
+          "Watch Together must not use the public relays (the relay permission is upstream's)")
     wrapper = without_comments(read("RivuletCore/Security/URLSession+Attested.swift"))
     gate = re.search(r"guard\s+PrivateBuildPolicy\.allowsUpstreamHostedServices\s+else\s*\{\s*throw\s+URLError\(\.userAuthenticationRequired\)\s*\}", wrapper)
     first_use = wrapper.find("AppAttestClient.shared")
