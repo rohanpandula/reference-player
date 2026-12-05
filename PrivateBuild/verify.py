@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 from typing import Optional
 
-BASELINE = "d6e7c70fe174c376e5fa6a4fed1e76696c2de141"  # upstream v1.4.0-138, the last upstream release merged into this fork
+BASELINE = "87b77dac4976a8796979061d397cf060c93d6824"  # upstream v1.4.1-139, the last upstream release merged into this fork
 LOCK = Path("Rivulet.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved")
 # Reviewed source, pinned byte for byte (sha256). These two files decide what may reach upstream's
 # Workers and where the user's own TMDB and MDBList keys may be sent. Any edit to either, a comment

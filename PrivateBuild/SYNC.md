@@ -217,6 +217,11 @@ the test catches it. Add the page's rows and descriptions to `PrivateSettingsRow
   `openwatchparty` pin stay so that upstream merges do not conflict there. After each sync, search
   the merge for new ways into Watch Together (a button, a menu item, a link, a setting) and hide
   them the same way.
+- `v1.4.1-139`, merged 2026-12-04 with `sync.py`: 4 upstream commits, 12 files, no pin moved. The
+  project file conflicted in 8 hunks, every one upstream's `MARKETING_VERSION` beside the fork's
+  bundle identifier; `resolve-pbxproj-conflicts.py` refused the two iOS hunks, which also carry the
+  fork's product name. Resolved by hand: the fork's side with upstream's version. Nothing new
+  leads into Watch Together.
 - 2026-11-11: `sync.py`, `check.py` and `footprint.py` took over the mechanical steps; rehearsed on
   synthetic releases. The same day an adversarial review broke them in a clone; the
   fixes (nothing changes before the merge is certain, the must-equal list only asserts, markers fail

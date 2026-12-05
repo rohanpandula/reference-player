@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
-  "prepared_on": "2026-12-03",
+  "prepared_on": "2026-12-04",
   "profile": "upstream-release-bed-regression",
   "rivulet": {
     "url": "https://github.com/l984-451/Rivulet.git",
-    "revision": "d6e7c70fe174c376e5fa6a4fed1e76696c2de141",
-    "changelog_label": "1.4.0 (138)",
-    "last_reviewed_upstream_main": "d6e7c70fe174c376e5fa6a4fed1e76696c2de141",
+    "revision": "87b77dac4976a8796979061d397cf060c93d6824",
+    "changelog_label": "1.4.1 (139)",
+    "last_reviewed_upstream_main": "87b77dac4976a8796979061d397cf060c93d6824",
     "restored_commit": "60bc2b23c82ecf05611a4ea0d63ab42cca3aaa7f reverted (Remove Dolby Vision FEL and Height Speakers)"
   },
   "engine": {

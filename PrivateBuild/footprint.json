@@ -1,5 +1,5 @@
 {
-  "baseline": "d6e7c70fe174c376e5fa6a4fed1e76696c2de141",
+  "baseline": "87b77dac4976a8796979061d397cf060c93d6824",
   "totals": {"files": 98, "added": 557, "removed": 564},
   "files": {
     ".github/ISSUE_TEMPLATE/bug_report.yml": [1, 1],
