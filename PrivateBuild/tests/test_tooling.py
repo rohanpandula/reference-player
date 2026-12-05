@@ -45,6 +45,31 @@ class ResolvePbxprojConflictsTests(unittest.TestCase):
         self.assertEqual(0, done.returncode, done.stderr)
         self.assertEqual(self.NEW + "\n" + self.EXTENSION + "\n", text)
 
+    MODULE = "\t\t\t\tPRODUCT_MODULE_NAME = Rivulet_iOS;"
+    OUR_NAME = '\t\t\t\tPRODUCT_NAME = "Reference Player";'
+    STOCK_NAME = '\t\t\t\tPRODUCT_NAME = "$(TARGET_NAME)";'
+
+    def test_the_ios_hunk_keeps_the_forks_product_name(self):
+        hunk = self.hunk([self.OLD, self.PRIVATE, self.MODULE, self.OUR_NAME], [self.NEW, self.STOCK, self.STOCK_NAME])
+        done, text = self.resolve(hunk + "\n")
+        self.assertEqual(0, done.returncode, done.stderr)
+        self.assertEqual("\n".join([self.NEW, self.PRIVATE, self.MODULE, self.OUR_NAME]) + "\n", text)
+
+    def test_a_product_name_upstream_changed_is_refused(self):
+        renamed = '\t\t\t\tPRODUCT_NAME = "Rivulet Next";'
+        original = self.hunk([self.OLD, self.PRIVATE, self.MODULE, self.OUR_NAME], [self.NEW, self.STOCK, renamed]) + "\n"
+        done, text = self.resolve(original)
+        self.assertNotEqual(0, done.returncode)
+        self.assertIn("upstream changed the product name", done.stderr)
+        self.assertEqual(original, text)
+
+    def test_any_other_setting_in_the_hunk_is_refused(self):
+        extra = "\t\t\t\tSWIFT_VERSION = 6.0;"
+        original = self.hunk([self.OLD, self.PRIVATE], [self.NEW, self.STOCK, extra]) + "\n"
+        done, text = self.resolve(original)
+        self.assertNotEqual(0, done.returncode)
+        self.assertEqual(original, text)
+
     def test_a_file_without_conflicts_resolves_nothing_and_is_untouched(self):
         original = "// !$*UTF8*$!\n{\n\tobjects = {\n" + self.NEW + "\n" + self.PRIVATE + "\n\t};\n}"   # no trailing newline
         done, text = self.resolve(original)
