@@ -32,11 +32,14 @@ PROJECT = ["-project", "Rivulet.xcodeproj", "-onlyUsePackageVersionsFromResolved
 
 def xcodebuild_commands(out: Path) -> dict[str, list[str]]:
     """The four xcodebuild invocations. Tests run signed ad hoc: unsigned, the test host has no
-    entitlements and every Keychain write fails."""
+    entitlements and every Keychain write fails. A failed test is run again, up to three times in
+    all: upstream's focus tests wait on a deadline, and from a scheduled job on a loaded Mac one
+    suite missed it in 8 of 16 runs (2026-12-04). A test that is really broken still fails."""
     return {
         "tvOS tests": ["xcodebuild", "test", *PROJECT, "-scheme", "Reference Player", "-destination", SIMULATOR,
                        "-parallel-testing-enabled", "NO", "-test-timeouts-enabled", "YES",
-                       "-default-test-execution-time-allowance", "60", "-resultBundlePath", str(out / "tvos-tests.xcresult"), *AD_HOC],
+                       "-default-test-execution-time-allowance", "60", "-retry-tests-on-failure", "-test-iterations", "3",
+                       "-resultBundlePath", str(out / "tvos-tests.xcresult"), *AD_HOC],
         "tvOS Release (device)": ["xcodebuild", *PROJECT, "-scheme", "Reference Player", "-configuration", "Release",
                                   "-destination", "generic/platform=tvOS", "CODE_SIGNING_ALLOWED=NO", "build"],
         "iOS build": ["xcodebuild", *PROJECT, "-scheme", "Rivulet iOS", "-destination", "generic/platform=iOS",
@@ -90,13 +93,51 @@ def unmerged_result(found: Optional[list[str]]) -> Result:
     return Result("unmerged paths", "passed", "none")
 
 
+def still_failing(node: dict) -> bool:
+    """A failed node of a result bundle's test tree whose last run did not pass."""
+    if node.get("result") != "Failed":
+        return False
+    children = node.get("children", [])
+    runs = [child for child in children if child.get("nodeType") == "Repetition"]
+    if runs:
+        return runs[-1].get("result") != "Passed"
+    parts = [child for child in children if "result" in child]     # a parameterised test's arguments
+    return any(still_failing(part) for part in parts) if parts else True
+
+
+def settle_retries(summary: dict, tree: dict) -> dict:
+    """The summary with a test that failed and then passed on a retry counted as passed. A result
+    bundle marks such a test Failed although xcodebuild reports the run as succeeded."""
+    cases, stack = [], list(tree.get("testNodes", []))
+    while stack:
+        node = stack.pop()
+        if node.get("nodeType") == "Test Case":
+            cases.append(node)
+        else:
+            stack += node.get("children", [])
+    failed = [case for case in cases if case.get("result") == "Failed"]
+    retried = sum(not still_failing(case) for case in failed)
+    if len(failed) != summary.get("failedTests") or not retried:
+        return summary      # the tree and the summary disagree, or nothing was retried: change nothing
+    settled = dict(summary, failedTests=len(failed) - retried, passedTests=summary.get("passedTests", 0) + retried, retriedTests=retried)
+    if settled["failedTests"] == 0:
+        settled["result"] = "Passed"
+    return settled
+
+
 def test_counts(bundle: Path) -> Optional[dict]:
-    done = subprocess.run(["xcrun", "xcresulttool", "get", "test-results", "summary", "--path", str(bundle)],
-                          capture_output=True, text=True)
-    try:
-        return json.loads(done.stdout) if done.returncode == 0 else None
-    except ValueError:
-        return None
+    def get(what: str) -> Optional[dict]:
+        done = subprocess.run(["xcrun", "xcresulttool", "get", "test-results", what, "--path", str(bundle)],
+                              capture_output=True, text=True)
+        try:
+            return json.loads(done.stdout) if done.returncode == 0 else None
+        except ValueError:
+            return None
+    summary = get("summary")
+    if summary and summary.get("failedTests"):
+        tree = get("tests")
+        return settle_retries(summary, tree) if tree else summary
+    return summary
 
 
 Runner = Callable[[list[str], Path], tuple[int, str]]
@@ -188,8 +229,9 @@ def run_checks(root: Path, out: Path, quick: bool, everything: bool, runner: Run
         passed, failed, skipped = (summary.get(key, 0) for key in ("passedTests", "failedTests", "skippedTests"))
         total = passed + failed + skipped + summary.get("expectedFailures", 0)
         ok = code == 0 and failed == 0 and summary.get("result") == "Passed"
+        retried = f" ({summary['retriedTests']} on a retry)" if summary.get("retriedTests") else ""
         return Result("tvOS tests", "passed" if ok else "failed",
-                      f"{passed} of {total} passed, {failed} failed, {skipped} skipped ({bundle})")
+                      f"{passed} of {total} passed{retried}, {failed} failed, {skipped} skipped ({bundle})")
 
     xcode("tvOS tests", "tvOS tests", "tvos-tests.log", tests, "--quick" if quick else None)
     resolved("; --quick: the checkout as it already is, not re-resolved by this run" if quick else "")

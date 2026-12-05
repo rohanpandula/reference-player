@@ -473,6 +473,26 @@ class CheckTableTests(unittest.TestCase):
         self.assertIn("10 of 10 passed", dict((r.name, r.detail) for r in results)["tvOS tests"])
         self.assertEqual(4, sum(command[0] == "xcodebuild" for command in seen))
 
+    def test_a_test_that_passed_on_a_retry_counts_as_passed(self):
+        def case(*runs, arguments=False):
+            node = {"nodeType": "Test Case", "result": "Failed" if "Failed" in runs else "Passed",
+                    "children": [{"nodeType": "Repetition", "result": run} for run in runs] if len(runs) > 1 else []}
+            if arguments:   # a parameterised test: the runs hang under one of its arguments
+                node["children"] = [{"nodeType": "Arguments", "result": "Passed"},
+                                    {"nodeType": "Arguments", "result": node["result"], "children": node["children"]}]
+            return node
+        def settle(*cases):
+            failed = sum(c["result"] == "Failed" for c in cases)
+            summary = {"result": "Failed", "passedTests": len(cases) - failed, "failedTests": failed}
+            return check.settle_retries(summary, {"testNodes": [{"nodeType": "Test Suite", "children": list(cases)}]})
+        settled = settle(case("Passed"), case("Failed", "Passed"), case("Failed", "Passed", arguments=True))
+        self.assertEqual(("Passed", 3, 0, 2), tuple(settled[k] for k in ("result", "passedTests", "failedTests", "retriedTests")))
+        for broken in (case("Failed", "Failed", "Failed"), case("Failed"), case("Failed", "Failed", arguments=True)):
+            settled = settle(case("Failed", "Passed"), broken)
+            self.assertEqual(("Failed", 1, 1), (settled["result"], settled["passedTests"], settled["failedTests"]), broken)
+        disagree = {"result": "Failed", "passedTests": 1, "failedTests": 2}
+        self.assertEqual(disagree, check.settle_retries(disagree, {"testNodes": [case("Failed", "Passed")]}), "left alone")
+
     def test_quick_and_defaults_run_no_xcodebuild_where_they_should_not(self):
         results, seen = self.run_stubbed(quick=True)
         self.assertFalse(any(command[0] == "xcodebuild" for command in seen))
@@ -534,7 +554,7 @@ class CheckTableTests(unittest.TestCase):
         commands = check.xcodebuild_commands(Path("out"))
         tests = commands["tvOS tests"]
         for argument in ("-parallel-testing-enabled", "-test-timeouts-enabled", "-default-test-execution-time-allowance",
-                         "CODE_SIGN_IDENTITY=-", "-onlyUsePackageVersionsFromResolvedFile", "Reference Player"):
+                         "-retry-tests-on-failure", "CODE_SIGN_IDENTITY=-", "-onlyUsePackageVersionsFromResolvedFile", "Reference Player"):
             self.assertIn(argument, tests)
         self.assertEqual(["CODE_SIGNING_ALLOWED=NO", "build"], commands["tvOS Release (device)"][-2:])
         notes = (REPO / "PrivateBuild/CLAUDE-private.md").read_text()
