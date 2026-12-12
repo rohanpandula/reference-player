@@ -174,6 +174,10 @@ python3 PrivateBuild/felbench.py fel.log
 Use one film for each log. Without a Dolby Vision TV, the app does not ask for the route. The script
 then reports that the log has no FEL timing.
 
+For a separate check of the picture before dithering, the [FEL reference benchmark](../PrivateBuild/FEL-REFERENCE.md)
+compares the Mac GPU's 12-bit reconstruction with five public test patterns. It cannot measure what
+reaches the TV over HDMI.
+
 ## Status
 
 - The fork builds, and its unit tests pass on the tvOS simulator. The run of 2026-11-13 passed 3,536
