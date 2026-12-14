@@ -1,10 +1,10 @@
 {
-  "baseline": "87b77dac4976a8796979061d397cf060c93d6824",
-  "totals": {"files": 98, "added": 557, "removed": 564},
+  "baseline": "907b1088c8dc5a80614ff5de197bca6f2ad6c584",
+  "totals": {"files": 98, "added": 557, "removed": 519},
   "files": {
     ".github/ISSUE_TEMPLATE/bug_report.yml": [1, 1],
     ".github/ISSUE_TEMPLATE/feature_request.yml": [1, 1],
-    ".github/workflows/aether-pin-guard.yml": [0, 45],
+    ".github/workflows/aether-pin-guard.yml": [1, 1],
     ".github/workflows/build-ios.yml": [1, 1],
     ".github/workflows/build-mac.yml": [1, 1],
     ".github/workflows/build-tvos-core.yml": [1, 1],
@@ -24,7 +24,7 @@
     "Rivulet/RivuletApp.swift": [4, 0],
     "Rivulet/Services/Cache/TopShelfCache.swift": [1, 1],
     "Rivulet/Services/Plex/Playback/AetherPlayer.swift": [126, 2],
-    "Rivulet/Services/Plex/Playback/ContentFilter/SpeechWordRecognizer.swift": [10, 7],
+    "Rivulet/Services/Plex/Playback/ContentFilter/SpeechWordRecognizer.swift": [9, 6],
     "Rivulet/Services/Siri/PlayMediaIntent.swift": [1, 1],
     "Rivulet/Services/Siri/SearchMediaIntent.swift": [2, 2],
     "Rivulet/Services/WatchTogether/WatchTogetherCoordinator.swift": [1, 1],

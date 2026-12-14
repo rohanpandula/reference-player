@@ -1,0 +1,39 @@
+name: AetherEngine Pin Guard
+
+# AetherEngine bumps are maintainer-only. A PR from anyone else that moves the
+# pin or its traits fails this check. pull_request, not pull_request_target:
+# GitHub blocks the latter on public repos by default (startup failure).
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    if: github.repository == 'l984-451/Rivulet' && github.event.pull_request.user.login != 'l984-451'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Compare the AetherEngine pin with the merge base
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          raw() { gh api -H 'Accept: application/vnd.github.raw' "repos/$REPO/contents/$1?ref=$2"; }
+          # The package reference (version and traits) plus the resolved revision.
+          pin() {
+            raw Rivulet.xcodeproj/project.pbxproj "$1" \
+              | awk '/XCRemoteSwiftPackageReference "AetherEngine" \*\/ = \{/,/^\t\t\};$/'
+            raw Rivulet.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved "$1" \
+              | awk '/"identity" : "aetherengine"/,/^    }/'
+          }
+          mergebase=$(gh api "repos/$REPO/compare/$BASE...$HEAD" --jq .merge_base_commit.sha)
+          [ "$(pin "$mergebase")" = "$(pin "$HEAD")" ] && exit 0
+
+          msg="AetherEngine version bumps are handled by the maintainer. Please drop the AetherEngine change in Package.resolved / project.pbxproj from this PR."
+          echo "$msg" >> "$GITHUB_STEP_SUMMARY"
+          echo "::error::This PR changes the AetherEngine pin. $msg"
+          exit 1
