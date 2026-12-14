@@ -1,0 +1,106 @@
+{
+  "engine": "be269bb8ce92bd983bb9210636accbbc88060b70",
+  "archive": "e71d249516e2e3d3c28df3cd2e24bc37c49b0edf417c9f659d802b224eff3975",
+  "traits": ["DTSXObjectAudio", "DolbyVisionFelCurves", "DolbyVisionStillReshaping", "DualLayerDolbyVision", "TrueHDObjectAudio"],
+  "patch": null,
+  "results": {
+    "gray2": {
+      "base": {
+        "Y": {"samples": 8294400, "mismatches": 6492397, "over_one": 5058185, "absolute_error": 281516098, "maximum": 345},
+        "Cb": {"samples": 2073600, "mismatches": 0, "over_one": 0, "absolute_error": 0, "maximum": 0},
+        "Cr": {"samples": 2073600, "mismatches": 0, "over_one": 0, "absolute_error": 0, "maximum": 0},
+        "highlight": {"samples": 1920, "mismatches": 1916, "over_one": 1908, "absolute_error": 252676, "maximum": 263, "levels": 1}
+      },
+      "prod": {
+        "Y": {"samples": 8294400, "mismatches": 127293, "over_one": 91764, "absolute_error": 879298, "maximum": 90},
+        "Cb": {"samples": 2073600, "mismatches": 0, "over_one": 0, "absolute_error": 0, "maximum": 0},
+        "Cr": {"samples": 2073600, "mismatches": 0, "over_one": 0, "absolute_error": 0, "maximum": 0},
+        "highlight": {"samples": 1920, "mismatches": 0, "over_one": 0, "absolute_error": 0, "maximum": 0, "levels": 264},
+        "sha256": "94c0721bb1f12a0fdebfcc53d1d2f56ac56e2c913ace291a71bd835c96d77079"
+      },
+      "annexb_luma": {
+        "Y": {"samples": 8294400, "mismatches": 264413, "over_one": 78140, "absolute_error": 1151415, "maximum": 163},
+        "Cb": {"samples": 2073600, "mismatches": 0, "over_one": 0, "absolute_error": 0, "maximum": 0},
+        "Cr": {"samples": 2073600, "mismatches": 0, "over_one": 0, "absolute_error": 0, "maximum": 0},
+        "highlight": {"samples": 1920, "mismatches": 170, "over_one": 0, "absolute_error": 170, "maximum": 1, "levels": 264},
+        "sha256": "39b658b2f46a4a1d17be122cc44720158b3de26782b4d553b0bcabde3a5406d1"
+      }
+    },
+    "rgb": {
+      "base": {
+        "Y": {"samples": 8294400, "mismatches": 7325239, "over_one": 6218463, "absolute_error": 499048053, "maximum": 511},
+        "Cb": {"samples": 2073600, "mismatches": 1822882, "over_one": 1568282, "absolute_error": 126312945, "maximum": 401},
+        "Cr": {"samples": 2073600, "mismatches": 1802827, "over_one": 1563884, "absolute_error": 127707040, "maximum": 401}
+      },
+      "prod": {
+        "Y": {"samples": 8294400, "mismatches": 164930, "over_one": 127022, "absolute_error": 1254114, "maximum": 49},
+        "Cb": {"samples": 2073600, "mismatches": 144304, "over_one": 65330, "absolute_error": 703559, "maximum": 56},
+        "Cr": {"samples": 2073600, "mismatches": 134746, "over_one": 65755, "absolute_error": 902427, "maximum": 57},
+        "sha256": "7333788aab212a46b7ea61dfb488822df28b3d3986bfc128b5a1f80fdf110e7f"
+      },
+      "annexb_luma": {
+        "Y": {"samples": 8294400, "mismatches": 431210, "over_one": 95362, "absolute_error": 876774, "maximum": 18},
+        "Cb": {"samples": 2073600, "mismatches": 144304, "over_one": 65330, "absolute_error": 703559, "maximum": 56},
+        "Cr": {"samples": 2073600, "mismatches": 134746, "over_one": 65755, "absolute_error": 902427, "maximum": 57},
+        "sha256": "a3b92dd1a5f5cc14644b0113bb167e0d314403a1e9610b2a303b2ceaf14e8ed3"
+      }
+    },
+    "dark": {
+      "base": {
+        "Y": {"samples": 8294400, "mismatches": 7577553, "over_one": 6787365, "absolute_error": 358413757, "maximum": 282},
+        "Cb": {"samples": 2073600, "mismatches": 1049068, "over_one": 1042465, "absolute_error": 47054138, "maximum": 146},
+        "Cr": {"samples": 2073600, "mismatches": 1043240, "over_one": 1031030, "absolute_error": 45669512, "maximum": 147}
+      },
+      "prod": {
+        "Y": {"samples": 8294400, "mismatches": 152707, "over_one": 100062, "absolute_error": 672129, "maximum": 26},
+        "Cb": {"samples": 2073600, "mismatches": 78834, "over_one": 37058, "absolute_error": 227589, "maximum": 21},
+        "Cr": {"samples": 2073600, "mismatches": 75166, "over_one": 35534, "absolute_error": 247052, "maximum": 21},
+        "sha256": "5b8e921e692c7972718b8a025c58bba5a118226b0bc7ff82fce82084cbb905e6"
+      },
+      "annexb_luma": {
+        "Y": {"samples": 8294400, "mismatches": 335996, "over_one": 69893, "absolute_error": 527537, "maximum": 10},
+        "Cb": {"samples": 2073600, "mismatches": 78834, "over_one": 37058, "absolute_error": 227589, "maximum": 21},
+        "Cr": {"samples": 2073600, "mismatches": 75166, "over_one": 35534, "absolute_error": 247052, "maximum": 21},
+        "sha256": "d6b559482388e690d0237fed565dfabe89242aad1f603c54c2bed4d6fa42fb53"
+      }
+    },
+    "steps": {
+      "base": {
+        "Y": {"samples": 8294400, "mismatches": 2767336, "over_one": 2536462, "absolute_error": 18787916, "maximum": 18},
+        "Cb": {"samples": 2073600, "mismatches": 0, "over_one": 0, "absolute_error": 0, "maximum": 0},
+        "Cr": {"samples": 2073600, "mismatches": 0, "over_one": 0, "absolute_error": 0, "maximum": 0}
+      },
+      "prod": {
+        "Y": {"samples": 8294400, "mismatches": 29924, "over_one": 2096, "absolute_error": 32026, "maximum": 3},
+        "Cb": {"samples": 2073600, "mismatches": 0, "over_one": 0, "absolute_error": 0, "maximum": 0},
+        "Cr": {"samples": 2073600, "mismatches": 0, "over_one": 0, "absolute_error": 0, "maximum": 0},
+        "sha256": "3ec04c7f17591e6a0705ad982309f8cea1d03ae28a863871a9e8e8182fb6bfc4"
+      },
+      "annexb_luma": {
+        "Y": {"samples": 8294400, "mismatches": 30762, "over_one": 2194, "absolute_error": 34756, "maximum": 5},
+        "Cb": {"samples": 2073600, "mismatches": 0, "over_one": 0, "absolute_error": 0, "maximum": 0},
+        "Cr": {"samples": 2073600, "mismatches": 0, "over_one": 0, "absolute_error": 0, "maximum": 0},
+        "sha256": "e6cf5d8995015547706be81fb14441c742ed3f4b9aee7afe9570b20e66190cdd"
+      }
+    },
+    "steps_color": {
+      "base": {
+        "Y": {"samples": 8294400, "mismatches": 3792262, "over_one": 3767838, "absolute_error": 26960382, "maximum": 21},
+        "Cb": {"samples": 2073600, "mismatches": 868402, "over_one": 753489, "absolute_error": 3805770, "maximum": 11},
+        "Cr": {"samples": 2073600, "mismatches": 949219, "over_one": 841958, "absolute_error": 4652985, "maximum": 12}
+      },
+      "prod": {
+        "Y": {"samples": 8294400, "mismatches": 44194, "over_one": 3902, "absolute_error": 48104, "maximum": 4},
+        "Cb": {"samples": 2073600, "mismatches": 16640, "over_one": 304, "absolute_error": 16944, "maximum": 2},
+        "Cr": {"samples": 2073600, "mismatches": 19190, "over_one": 533, "absolute_error": 19723, "maximum": 2},
+        "sha256": "8f4e968f10262f81b1a2240f38e4bc8f41e8004f9495eecb19d8ad5a23d4362e"
+      },
+      "annexb_luma": {
+        "Y": {"samples": 8294400, "mismatches": 44620, "over_one": 3000, "absolute_error": 50030, "maximum": 6},
+        "Cb": {"samples": 2073600, "mismatches": 16640, "over_one": 304, "absolute_error": 16944, "maximum": 2},
+        "Cr": {"samples": 2073600, "mismatches": 19190, "over_one": 533, "absolute_error": 19723, "maximum": 2},
+        "sha256": "ea8ff1f3f314142f11bad33bfa21b083ef7294710f78e331da7e3bba68056e1a"
+      }
+    }
+  }
+}
