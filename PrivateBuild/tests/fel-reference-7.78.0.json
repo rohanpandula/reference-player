@@ -1,6 +1,7 @@
 {
   "engine": "be269bb8ce92bd983bb9210636accbbc88060b70",
   "archive": "e71d249516e2e3d3c28df3cd2e24bc37c49b0edf417c9f659d802b224eff3975",
+  "traits": ["DTSXObjectAudio", "DolbyVisionFelCurves", "DolbyVisionStillReshaping", "DualLayerDolbyVision", "TrueHDObjectAudio"],
   "patch": null,
   "results": {
     "gray2": {

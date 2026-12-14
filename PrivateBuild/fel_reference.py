@@ -59,10 +59,36 @@ def prepare(archive, root):
     (root / "manifest.json").write_text(json.dumps(entries))
 
 
-def capture(engine, root):
-    env = dict(os.environ, AETHER_GPU_CAPTURE_DIR=str(root),
+def app_traits(pin):
+    project = Path(__file__).resolve().parents[1] / "Rivulet.xcodeproj/project.pbxproj"
+    objects = json.loads(subprocess.check_output(["plutil", "-convert", "json", "-o", "-", project]))["objects"]
+    matches = [obj.get("traits", []) for obj in objects.values()
+               if obj.get("repositoryURL", "").removesuffix(".git") == pin["url"].removesuffix(".git")]
+    traits = sorted(pin["required_traits"])
+    if len(matches) != 1 or sorted(matches[0]) != traits or "DualLayerDolbyVision" not in traits:
+        raise ValueError("Engine traits must match the Xcode project and include DualLayerDolbyVision")
+    return traits
+
+
+def pin_truehd(engine, pin):
+    # The engine's standalone lock can omit this optional package. Only edit the disposable clone.
+    path = engine / "Package.resolved"
+    lock = json.loads(path.read_text())
+    state = dict(revision=pin["revision"], version=pin["version"])
+    for package in lock["pins"]:
+        if package["identity"] == "libtruehd":
+            if package["state"] != state or package["location"].removesuffix(".git") != pin["url"].removesuffix(".git"):
+                raise ValueError("Engine LibTrueHD lock differs from the selected pin")
+            return
+    lock["pins"].append(dict(identity="libtruehd", kind="remoteSourceControl",
+                             location=pin["url"].removesuffix(".git"), state=state))
+    path.write_text(json.dumps(lock, indent=2) + "\n")
+
+
+def capture(engine, root, traits):
+    env = dict(os.environ, AETHER_GPU_CAPTURE_DIR=str(root), AETHER_FEL_CHROMA="420",
                AETHER_GPU_CAPTURE_VARIANTS=",".join(VARIANTS), AETHER_GPU_CAPTURE_REPS="21")
-    subprocess.run(["swift", "test", "--jobs", "4", "--force-resolved-versions", "--traits", "DualLayerDolbyVision",
+    subprocess.run(["swift", "test", "--jobs", "4", "--force-resolved-versions", "--traits", ",".join(traits),
                     "--filter", "DoviGpuCaptureTests"], cwd=engine, env=env, check=True, stdout=sys.stderr)
     if not (root / "timings.json").exists():
         raise ValueError("GPU capture did not run. Check Metal availability and DoviGpuCaptureTests.")
@@ -122,6 +148,8 @@ def regressions(results, previous):
                 now, then = new[variant][plane], old[variant][plane]
                 if now["samples"] != then["samples"]:
                     raise ValueError(f"{name}: sample count changed")
+                if plane == "highlight" and now["levels"] < then["levels"]:
+                    yield f"{name} {variant} highlight levels fell from {then['levels']} to {now['levels']}"
                 for key in ("mismatches", "over_one", "absolute_error", "maximum"):
                     if now[key] > then[key]:
                         yield f"{name} {variant} {plane} {key} increased from {then[key]} to {now[key]}"
@@ -138,7 +166,11 @@ def main():
     if np is None:
         parser.error("NumPy is required for frame comparison")
     previous = json.loads(args.compare.read_text()) if args.compare else None
-    pin = json.loads(args.pins.read_text())["engine"]
+    pins = json.loads(args.pins.read_text())
+    pin = pins["engine"]
+    traits = app_traits(pin)
+    if previous is not None and previous.get("traits") != traits:
+        parser.error("Baseline engine traits differ or are missing. Review the configuration before comparing.")
     with tempfile.TemporaryDirectory(prefix="fel-reference-") as tmp:
         root = Path(tmp)
         prepare(args.archive, root)
@@ -153,9 +185,11 @@ def main():
             if not patch:
                 parser.error("The patch is empty")
             subprocess.run(["git", "apply", "-"], input=patch, cwd=engine, check=True)
-        capture(engine, root)
+        if "TrueHDObjectAudio" in traits:
+            pin_truehd(engine, pins["truehd"])
+        capture(engine, root, traits)
         results = measure(root)
-        print(json.dumps(dict(engine=revision, archive=SET2,
+        print(json.dumps(dict(engine=revision, archive=SET2, traits=traits,
                               patch=hashlib.sha256(patch).hexdigest() if patch else None,
                               results=results), indent=2))
         if previous is not None:

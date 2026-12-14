@@ -33,17 +33,35 @@ differed at 170 of 1,920 positions. The benchmark scores this strip separately.
 97.687% exactly (mean absolute error 0.09144, maximum 56) and Cr matched 97.790%
 (mean absolute error 0.11277, maximum 57).
 
-**GPU time.** The table shows the median of five per-pattern medians. Annex B took longer
-on every pattern in both 7.78.0 runs. All ten raw frame hashes repeated exactly. Other builds
-were running on the Mac, and the timing variation is too large to isolate the precision patch's
-cost. These Debug measurements cannot predict an Apple TV frame budget.
+**GPU time.** The table shows the per-pattern medians in milliseconds for two runs with
+all five app traits. The first overlapped app checks. The repeat ran after those checks
+finished. The engine always measures bilinear first. Timing varies enough that the faster
+filter can change for an individual pattern. For example, Annex B was faster on RGB in the
+first run. These Debug measurements cannot predict an Apple TV frame budget.
+
+| Pattern | Bilinear, first | Bilinear, repeat | Annex B, first | Annex B, repeat |
+| --- | ---: | ---: | ---: | ---: |
+| Gray | 1.62 | 0.86 | 2.35 | 1.65 |
+| RGB | 2.37 | 1.31 | 2.09 | 1.78 |
+| Near black | 2.27 | 1.10 | 2.59 | 1.72 |
+| Gray steps | 1.81 | 0.90 | 2.25 | 1.84 |
+| Color steps | 1.55 | 1.05 | 2.34 | 1.73 |
+| Median | 1.81 | 1.05 | 2.34 | 1.73 |
+| Range | 1.55–2.37 | 0.86–1.31 | 2.09–2.59 | 1.65–1.84 |
+
+The original runs below enabled only `DualLayerDolbyVision`. Each cell gives the median
+and range across the five patterns in milliseconds. Other builds were running, and these
+times cannot isolate the precision patch's cost.
 
 | Engine | Bilinear | Annex B |
 | --- | ---: | ---: |
-| 7.78.0, first run | 1.34 ms | 2.63 ms |
-| 7.78.0, repeat | 1.76 ms | 4.04 ms |
-| 7.61.0 | 1.77 ms | 4.35 ms |
-| 7.61.0 with PR #1 | 2.42 ms | 3.01 ms |
+| 7.78.0, first run | 1.34 (0.79–1.76) | 2.63 (1.72–7.07) |
+| 7.78.0, repeat | 1.76 (1.74–1.77) | 4.04 (2.68–4.40) |
+| 7.61.0 | 1.77 (1.75–1.77) | 4.35 (3.31–4.38) |
+| 7.61.0 with PR #1 | 2.42 (1.14–2.73) | 3.01 (2.20–3.72) |
+
+All ten frame hashes from the original 7.78.0 baseline matched in both five-trait runs.
+Every recorded sample error and highlight level count also matched.
 
 **Precision patch.** Both filters produced byte-identical raw YUV frames on stock 7.61.0,
 7.61.0 with PR #1, and stock 7.78.0. All ten corresponding SHA-256 hashes matched.
@@ -66,18 +84,25 @@ python3 PrivateBuild/fel_reference.py "$patterns" \
   --compare PrivateBuild/tests/fel-reference-7.78.0.json > "$bench/current.json"
 ```
 
-The script verifies the archive SHA-256 before decoding. It clones the engine tag from
-`PrivateBuild/UPSTREAM.json` into a temporary directory, checks the revision, and runs
-`DoviGpuCaptureTests` with the engine's locked dependencies. No media or patch enters the app.
+The script verifies the archive SHA-256 before decoding. It checks the engine traits in
+`PrivateBuild/UPSTREAM.json` against the Xcode project and records them in the output.
+It clones the engine tag into a temporary directory, checks the revision, and runs
+`DoviGpuCaptureTests` with all five traits. If the engine's standalone lock omits the
+optional LibTrueHD dependency, the script adds the selected manifest's pin to the temporary
+lock before running SwiftPM with locked versions. It forces `AETHER_FEL_CHROMA=420` for
+the test process so shell experiments with other chroma formats cannot affect the capture.
+The app and its dependency lock stay unchanged.
 Use only trusted pin files and patches, since the benchmark builds and runs the code they select.
 
 Use the same command after a pin update. The checked-in baseline holds the 7.78.0 error
-counts and hashes. You can also pass a previous JSON run to `--compare`. Always redirect the
+counts, hashes and traits. You can also pass a previous JSON run to `--compare`. A missing
+or different trait list requires a fresh baseline after review. Always redirect the
 new output to a different file. The script writes JSON even when a metric regresses.
 
 The comparison fails if the base-only control changes. For each pattern and filter it checks
 each plane and the gray highlight strip separately. An increase in mismatches, errors over one
-code, sum of absolute errors or worst error fails the comparison. Review each tradeoff before
+code, sum of absolute errors or worst error fails the comparison. Losing a distinct highlight
+level also fails, even with unchanged error counts. Review each tradeoff before
 accepting a new baseline. Times and frame hashes are diagnostic only.
 
 ### Reproduce the precision experiment
@@ -88,8 +113,8 @@ pin for both runs. The shader patch doesn't apply cleanly to 7.78.0.
 ```sh
 git fetch origin refs/pull/1/head
 pr=1ad372cd52d2b15b0617712ef9e13dbd39c790b4
-git show "$pr:PrivateBuild/UPSTREAM.json" > "$bench/old.json"
-git show "$pr:PrivateBuild/engine-patches/0001-fel-accuracy.patch" > "$bench/accuracy.patch"
+git show "${pr}:PrivateBuild/UPSTREAM.json" > "$bench/old.json"
+git show "${pr}:PrivateBuild/engine-patches/0001-fel-accuracy.patch" > "$bench/accuracy.patch"
 python3 PrivateBuild/fel_reference.py "$patterns" --pins "$bench/old.json" > "$bench/before.json"
 python3 PrivateBuild/fel_reference.py "$patterns" --pins "$bench/old.json" \
   --patch "$bench/accuracy.patch" --compare "$bench/before.json" > "$bench/after.json"
