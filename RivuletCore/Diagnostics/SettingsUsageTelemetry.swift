@@ -18,7 +18,7 @@ enum SettingsUsageTelemetry {
     static var keys: Set<String> {
         SyncCatalog.exactKeys.union([
             "showPosterTitles", "upscaleLowResolution", StereoWithSubwoofer.key, DolbyVisionProfile7Mode.key, SyncCatalog.enabledKey,
-            "profilePickerAfter", PicturePosition.key,
+            "profilePickerAfter", HouseholdDefaults.matchKey, PicturePosition.key,
             PictureNudge.topKey, PictureNudge.bottomKey,
         ]).union(contentFilterCategories.map { "contentFilter.\($0).enabled" })
     }
@@ -57,7 +57,7 @@ enum SettingsUsageTelemetry {
         values["track.subtitleLanguage"] = intent.language ?? TrackLanguage.device
         switch intent {
         case .off: values["track.subtitleSDH"] = "false"
-        case .track(_, _, let hi, _), .foreignAudio(_, let hi): values["track.subtitleSDH"] = String(hi)
+        case .track(_, _, let hi, _), .foreignAudio(_, let hi, _): values["track.subtitleSDH"] = String(hi)
         }
         values["track.audioLanguage"] = TrackIntentStore.audioIntent.map { TrackLanguage.normalize($0.language) } ?? "default"
         values["streaming.home"] = StreamingQuality.setting(home: true, defaults: defaults).rawValue

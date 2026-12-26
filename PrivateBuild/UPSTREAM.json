@@ -1,18 +1,18 @@
 {
   "schema_version": 1,
-  "prepared_on": "2026-12-14",
+  "prepared_on": "2026-12-26",
   "profile": "upstream-release-bed-regression",
   "rivulet": {
     "url": "https://github.com/l984-451/Rivulet.git",
-    "revision": "907b1088c8dc5a80614ff5de197bca6f2ad6c584",
-    "changelog_label": "1.4.1 (141)",
-    "last_reviewed_upstream_main": "907b1088c8dc5a80614ff5de197bca6f2ad6c584",
+    "revision": "78275f97cd9a93980a4a103c116fd43d83f83268",
+    "changelog_label": "1.4.2 (147)",
+    "last_reviewed_upstream_main": "78275f97cd9a93980a4a103c116fd43d83f83268",
     "restored_commit": "60bc2b23c82ecf05611a4ea0d63ab42cca3aaa7f reverted (Remove Dolby Vision FEL and Height Speakers)"
   },
   "engine": {
     "url": "https://github.com/superuser404notfound/AetherEngine.git",
-    "version": "7.78.0",
-    "revision": "be269bb8ce92bd983bb9210636accbbc88060b70",
+    "version": "7.83.0",
+    "revision": "d32ebee2efa25a607039a3432cd42571bb85a8b8",
     "required_traits": [
       "DualLayerDolbyVision",
       "DolbyVisionFelCurves",
@@ -24,8 +24,8 @@
   },
   "truehd": {
     "url": "https://github.com/superuser404notfound/LibTrueHD.git",
-    "version": "3.2.0",
-    "revision": "12b26e487a2ade918e53380d47f5727883fedafc"
+    "version": "3.2.1",
+    "revision": "75d2090039f09a52ac7bcc81e78fb2dafb1371af"
   },
   "dependency_lock": "Rivulet.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved",
   "toolchain": {

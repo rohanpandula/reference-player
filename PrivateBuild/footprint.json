@@ -1,5 +1,5 @@
 {
-  "baseline": "907b1088c8dc5a80614ff5de197bca6f2ad6c584",
+  "baseline": "78275f97cd9a93980a4a103c116fd43d83f83268",
   "totals": {"files": 98, "added": 557, "removed": 519},
   "files": {
     ".github/ISSUE_TEMPLATE/bug_report.yml": [1, 1],
@@ -46,6 +46,8 @@
     "Rivulet/Views/TVNavigation/TVSidebarView.swift": [1, 1],
     "Rivulet/Views/TVNavigation/UIKit/ShellSidebarViewController.swift": [1, 1],
     "RivuletCore/Diagnostics/SentryStartup.swift": [2, 0],
+    "RivuletCore/Downloads/DownloadCenter.swift": [1, 1],
+    "RivuletCore/Downloads/DownloadTransfer.swift": [1, 1],
     "RivuletCore/IPTV/TvheadendService+DVR.swift": [1, 1],
     "RivuletCore/IPTV/TvheadendService.swift": [1, 1],
     "RivuletCore/Links/RivuletLink.swift": [5, 3],
@@ -85,8 +87,6 @@
     "RivuletTests/Unit/TMDBTransportTests.swift": [19, 11],
     "RivuletTests/Unit/WatchTogether/WatchTogetherTests.swift": [2, 1],
     "RivuletiOS/Downloads/IOSDownloadActivity.swift": [1, 1],
-    "RivuletiOS/Downloads/IOSDownloadCenter.swift": [1, 1],
-    "RivuletiOS/Downloads/IOSDownloadTransfer.swift": [1, 1],
     "RivuletiOS/IOSLicensesView.swift": [1, 1],
     "RivuletiOS/Info.plist": [4, 4],
     "RivuletiOS/InfoPlist.xcstrings": [4, 4],
@@ -95,10 +95,10 @@
     "RivuletiOS/Settings/IOSAccountView.swift": [1, 1],
     "RivuletiOS/Settings/IOSLiveTVSettingsView.swift": [1, 1],
     "RivuletiOS/Settings/IOSWhatsNew.swift": [2, 2],
+    "Scripts/codemagic.yaml": [18, 27],
     "Scripts/restore-package-traits.py": [17, 14],
     "Scripts/sentry-upload-dsyms.sh": [6, 0],
     "TopShelfExtension/TopShelfCache.swift": [1, 1],
-    "TopShelfExtension/TopShelfExtension.entitlements": [1, 1],
-    "codemagic.yaml": [18, 27]
+    "TopShelfExtension/TopShelfExtension.entitlements": [1, 1]
   }
 }

@@ -99,6 +99,28 @@
         }
       }
     },
+    "The server sent a response Reference Video Player couldn't read" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Der Server hat eine Antwort gesendet, die Reference Video Player nicht lesen konnte"
+          }
+        },
+        "el" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ο διακομιστής έστειλε μια απάντηση που το Reference Video Player δεν μπόρεσε να διαβάσει"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le serveur a envoyé une réponse que Reference Video Player n’a pas pu lire"
+          }
+        }
+      }
+    },
     "This server runs Jellyfin %@. Reference Video Player needs %lld.%lld or newer." : {
       "localizations" : {
         "de" : {

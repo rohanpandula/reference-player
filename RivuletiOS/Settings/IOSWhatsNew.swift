@@ -8,6 +8,52 @@ import SwiftUI
 /// A line starting with "## " is a heading; any other line is a bullet.
 enum IOSChangelog {
     static let entries: [(version: String, lines: [String])] = [
+        ("1.4.2 (147)", [
+            "Search your music lists, and swipe a song to queue or download it",
+            "Versions list each file's name and details, and Home's hero has them too",
+            "The Skip button fades after 8 seconds and stays in the player's controls",
+            "Rivulet is available in Russian. @romartobashey",
+            "## Fixes",
+            "Rotating your iPhone during playback no longer freezes the app",
+            "On iPad in portrait, a library picked in the sidebar opens",
+            "Playback speed and quality choices open in a sheet that scrolls",
+            "Fixed a freeze in the Live TV guide",
+            "Play on AIOStreams picks the version with your addon subtitles",
+            "Up Next plays an episode stored on a sleeping hard drive",
+            "A bad sign-in from Plex no longer leaves Home empty until a restart",
+            "Continue Watching keeps a show's logo when signs in the art name it",
+            "Collections load from older Plex servers",
+        ]),
+        ("1.4.1 (145)", [
+            "Edit the Music page's rows in place, with checks to hide and grips to reorder",
+            "Library has an Edit button to reorder your libraries or hide ones you don't use",
+            "Account > Home rows, hero sources and Hero Playlists now use simple check lists",
+            "The account button now sits with the other toolbar buttons and moves with them",
+        ]),
+        ("1.4.1 (144)", [
+            "Redesigned Music to match Apple Music, with sorts, filters and an A to Z index",
+            "Download songs, albums and playlists to listen offline",
+            "Your Plex Watchlist has a page in Library, and can be the tab next to Home",
+            "New Theme Music setting in Account > Home plays a show's theme on its details",
+            "## Fixes",
+            "Launched away from home, Rivulet no longer waits on your home Plex address",
+        ]),
+        ("1.4.1 (143)", [
+            "## Fixes",
+            "Plex playback no longer stops when the server rechecks its bandwidth",
+        ]),
+        ("1.4.1 (142)", [
+            "Music has a refreshed Library and Now Playing, with queue editing and crossfade",
+            "Choose Discover or any library for the tab next to Home, in Account > Library",
+            "Rivulet reopens on the tab and library you used last",
+            "Rivulet is available in Simplified and Traditional Chinese",
+            "German covers the newest screens and settings. @DennisR-git",
+            "The Dolby Vision setting's HDR10 option now affects only Profile 7 titles",
+            "Updated AetherEngine to 7.83.0",
+            "## Fixes",
+            "Subtitles keep the format you picked, such as SRT, in every subtitle mode",
+            "The player's controls stay in place as they fade out",
+        ]),
         ("1.4.1 (141)", [
             "Send Diagnostics, in Account > About, sends a report to help fix a bug",
             "## Fixes",

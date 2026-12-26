@@ -388,6 +388,8 @@ final class LiveTVAetherPlayerViewController: UIViewController {
         if let adopted {
             liveKeepalive = adopted.keepalive
             isNativeHLSRoute = adopted.isNativeHLSRoute
+            recordingStart = adopted.recordingStart
+            liveLag = adopted.liveLag
         }
         if aetherPlayer !== aether {
             aetherPlayer = aether
@@ -525,7 +527,7 @@ final class LiveTVAetherPlayerViewController: UIViewController {
             }
             guard let url = resolved else {
                 finishJoinTelemetry { $0.failed(reason: "resolve_failed") }
-                dismissPlayer()
+                await endJoin(notice: Self.noStreamNotice)
                 return
             }
             // Raw tuned-session HLS must go through the engine demuxer:
@@ -709,7 +711,8 @@ final class LiveTVAetherPlayerViewController: UIViewController {
         aether.fillsScreen = false
 
         let handoff = LiveTVSessionHandoff(channel: channel, player: aether,
-                                           keepalive: liveKeepalive, isNativeHLSRoute: isNativeHLSRoute)
+                                           keepalive: liveKeepalive, isNativeHLSRoute: isNativeHLSRoute,
+                                           recordingStart: recordingStart, liveLag: liveLag)
         aetherPlayer = nil
         // The handed-off session keeps its keepalive; teardown stops this one.
         liveKeepalive = PlexLiveTimelineKeepalive()
@@ -2451,11 +2454,14 @@ final class LiveTVAetherPlayerViewController: UIViewController {
 
     /// Plex answers a tune with no free tuner the same way as other tuner
     /// faults, so busy is the likely reason, not a certain one.
-    private static func notice(forResolveError error: Error) -> String? {
+    static func notice(forResolveError error: Error) -> String {
         if error is PlexLiveTuneError { return String(localized: "Couldn't tune this channel. All tuners may be busy.") }
-        if let live = error as? LiveTVProviderError, case .tunersBusy = live { return live.errorDescription }
-        return (error as? TvheadendError)?.errorDescription
+        if let live = error as? LiveTVProviderError, case .tunersBusy = live, let text = live.errorDescription { return text }
+        return (error as? TvheadendError)?.errorDescription ?? String(localized: "Couldn't tune this channel.")
     }
+
+    private static let noStreamNotice = String(localized: "This channel has no stream.")
+    private static let unplayableNotice = String(localized: "This channel couldn't be played.")
 
     private static let tunersBusyNotice = String(localized: "All tuners are busy. Stop another stream and try again.")
     private static let sourceLostNotice = String(localized: "Lost this channel's signal.")
@@ -2485,7 +2491,7 @@ final class LiveTVAetherPlayerViewController: UIViewController {
         busyCheckTask?.cancel()
         fallbackStage += 1
         guard fallbackStage <= 2 else {
-            loadingSpinner.stopAnimating()
+            streamLoadTask = Task { @MainActor in await self.endJoin(notice: Self.unplayableNotice) }
             return
         }
         let stage = fallbackStage
@@ -2505,7 +2511,7 @@ final class LiveTVAetherPlayerViewController: UIViewController {
                 if let resolved { PlexLiveTimelineKeepalive.release(resolved, sourceID: channel.sourceId) }
                 return
             }
-            guard let freshURL = resolved else { dismissPlayer(); return }
+            guard let freshURL = resolved else { await endJoin(notice: Self.noStreamNotice); return }
             // A raw source that never opened may be out of connections. Every
             // rung below would meet the same refusal, so ask once and stop.
             // The engine reports a 503 on a live open as the source never
@@ -2551,6 +2557,15 @@ final class LiveTVAetherPlayerViewController: UIViewController {
                 lastResortPlayer = avPlayer
                 lastResortLayer = layer
                 avPlayer.play()
+                // Nothing else watches this player: a stream it can't open would sit black.
+                let deadline = ContinuousClock.now + .seconds(30)
+                while avPlayer.currentItem?.status != .readyToPlay, !Task.isCancelled {
+                    if avPlayer.currentItem?.status == .failed || ContinuousClock.now >= deadline {
+                        await endJoin(notice: Self.unplayableNotice)
+                        return
+                    }
+                    try? await Task.sleep(for: .milliseconds(500))
+                }
                 loadingSpinner.stopAnimating()
             }
         }

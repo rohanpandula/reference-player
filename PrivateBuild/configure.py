@@ -44,7 +44,7 @@ GROUP_SOURCES = (
 )
 LINK_SOURCE = "RivuletCore/Links/RivuletLink.swift"  # moved upstream after 1.2.0
 IOS_IDENTIFIERS = {
-    "RivuletiOS/Downloads/IOSDownloadTransfer.swift": ("sessionIdentifier", ".downloads"),
+    "RivuletCore/Downloads/DownloadTransfer.swift": ("sessionIdentifier", ".downloads"),
     "RivuletiOS/Downloads/IOSDownloadActivity.swift": ("identifierPrefix", ".downloads.activity"),
 }
 MAC_INFO = "RivuletMac/Info.plist"

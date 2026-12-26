@@ -191,6 +191,10 @@ enum SettingsDescriptorStore {
             icon: "star.leadinghalf.filled",
             description: "Choose the one rating shown at the top of a movie or show's details. If a title doesn't have the rating you choose, Rotten Tomatoes is shown instead."
         ),
+        "themeMusic": SettingDescriptor(
+            icon: "music.note",
+            description: "Plays a show's theme song quietly on its details."
+        ),
         "libraryHero": SettingDescriptor(
             icon: "rectangle.stack",
             description: "Shows a banner of featured titles at the top of each library."
@@ -227,6 +231,10 @@ enum SettingsDescriptorStore {
         "promptResumeOrRestart": SettingDescriptor(
             icon: "questionmark.circle",
             description: "Before playing something you have started, asks whether to resume or start from the beginning, like the Apple TV app."
+        ),
+        "pauseScreen": SettingDescriptor(
+            icon: "pause.rectangle",
+            description: "While paused, dims the picture and shows the title's details, then its artwork."
         ),
         "instantResume": SettingDescriptor(
             icon: "play.rectangle.on.rectangle",
@@ -278,7 +286,7 @@ enum SettingsDescriptorStore {
         ),
         "dolbyVision": SettingDescriptor(
             icon: "4k.tv",
-            description: "FEL Curves adds the enhancement layer's brightness to Profile 7, Standard plays it as Profile 8.1, and HDR10 plays every Dolby Vision title as HDR10."
+            description: "FEL Curves adds the enhancement layer's brightness to Profile 7, Standard plays it as Profile 8.1, and HDR10 plays its HDR10 base layer."
         ),
         "dolbyVisionDualLayer": SettingDescriptor(
             icon: "4k.tv",
@@ -292,6 +300,10 @@ enum SettingsDescriptorStore {
             icon: "moon.zzz",
             description: "How many more episodes play on their own after the one you picked."
         ),
+        UniversalPlayerViewModel.hidePlaybackControlsOnStartKey: SettingDescriptor(
+            icon: "play.rectangle",
+            description: "Choose whether the playback controls appear when a video starts."
+        ),
         "skipLength": SettingDescriptor(
             icon: "forward.fill",
             description: "How far a single Right press skips ahead during playback."
@@ -300,9 +312,17 @@ enum SettingsDescriptorStore {
             icon: "backward.fill",
             description: "How far a single Left press skips back during playback."
         ),
+        "beforeMovies": SettingDescriptor(
+            icon: "film.stack",
+            description: "Choose whether trailers and custom pre-rolls play before Plex movies."
+        ),
         "cinemaTrailers": SettingDescriptor(
             icon: "film.stack",
-            description: "On Plex, plays trailers and your server's pre-roll video before a movie you start from the beginning. Your server's Cinema Trailers settings choose what plays."
+            description: "Plays cinema trailers chosen by your Plex Media Server before starting a movie."
+        ),
+        "playMoviePreRolls": SettingDescriptor(
+            icon: "film",
+            description: "Play custom movie pre-roll videos configured on your Plex Media Server before starting a movie."
         ),
         "atTheCredits": SettingDescriptor(
             icon: "rectangle.stack",
@@ -493,6 +513,10 @@ enum SettingsDescriptorStore {
         "profilePickerOnLaunch": SettingDescriptor(
             icon: "person.2.circle",
             verbatim: String(localized: "Asks who is watching when you open Reference Video Player after being away: on the Home Screen, in another app or on the screensaver. Instant asks every time.", table: "Private")
+        ),
+        HouseholdDefaults.matchKey: SettingDescriptor(
+            icon: "person.2.badge.gearshape",
+            description: "Opens the Plex profile each Apple TV user used last."
         ),
         "liveTVSources": SettingDescriptor(
             icon: "tv.and.mediabox",
@@ -744,7 +768,7 @@ enum SettingsDescriptorStore {
         case .profilePickerPicker: return ("person.2.circle", .systemBlue)
         case .skipModePicker: return ("forward.end", .systemBlue)
         case .creditsPicker: return ("list.and.film", .systemPurple)
-        case .cinemaTrailersPicker: return ("film.stack", .systemPurple)
+        case .beforeMovies, .cinemaTrailersPicker: return ("film.stack", .systemPurple)
         case .skipIntervalPicker: return ("forward.fill", .systemBlue)
         case .skipBackIntervalPicker: return ("backward.fill", .systemBlue)
         case .heightSpeakersPicker: return ("hifispeaker.2", .systemCyan)

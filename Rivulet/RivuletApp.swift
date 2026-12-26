@@ -17,6 +17,7 @@ import Sentry
 @main
 struct RivuletApp: App {
     init() {
+        AppleTVUsers.install()
         HostPlatform.installUIKit()
         AudioRouteCache.start()
         AetherPlayer.discardsKeptCacheInBackground()
@@ -47,6 +48,7 @@ struct RivuletApp: App {
         // Register before the first read of the Dolby Vision setting.
         PrivatePlaybackDefaults.register()
         PrivateLaunch.startFormatIndex()
+        CinemaExtras.migratePreRollPreference()
         OpenSourceLicenses.linksLibTrueHD = AetherPlayer.buildsHeightAudio
         // Every surface is dark artwork, so menus, popups and alerts stay dark in Light mode
         // too; Settings alone follows the system. On the window: SwiftUI's preferredColorScheme

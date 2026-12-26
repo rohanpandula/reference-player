@@ -76,7 +76,15 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
     /// Touch-surface double tap zooms the picture to fill the screen (#589). Kept for the session.
     @Published var fillsScreen = false
 
-    @Published var showControls = true {
+    static let hidePlaybackControlsOnStartKey = "hidePlaybackControlsOnStart"
+    static var hidePlaybackControlsOnStart: Bool {
+        get { SettingsStore.bool(hidePlaybackControlsOnStartKey, default: false) }
+        set { SettingsStore.setBool(hidePlaybackControlsOnStartKey, newValue) }
+    }
+
+    private let startsWithControlsHidden: Bool
+
+    @Published var showControls: Bool {
         didSet {
             // Focus mode cannot outlive visible controls.
             if !showControls { controlsFocusActive = false }
@@ -202,11 +210,19 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
 
     // MARK: - Skip Marker State
     @Published private(set) var activeMarker: PlexMarker? {
-        didSet { if (activeMarker == nil) != (oldValue == nil) { skipPillDismissed = false } }
+        didSet {
+            guard (activeMarker == nil) != (oldValue == nil) else { return }
+            skipPillDismissed = false
+            // The next marker's Skip gets its own full time, even when it follows at once.
+            skipPillFadeTask?.cancel()
+            skipPillFadeTask = nil
+        }
     }
     @Published private(set) var showSkipButton = false
-    /// Menu hid the pill for this marker or this Up Next fold; it still shows in the controls (#556).
+    /// Menu or the fade hid the pill for this marker or this Up Next fold; it still shows in the controls (#556).
     @Published private(set) var skipPillDismissed = false
+    private var skipPillFadeTask: Task<Void, Never>?
+    var skipPillFadeDelay = MarkerSkipMode.buttonFadeDelay
     private var hasSkippedIntro = false
     private var skippedCreditsIds: Set<Int> = []  // Track skipped credits by ID (can have multiple)
     private var skippedCommercialIds: Set<Int> = []  // Track skipped commercials by ID
@@ -361,6 +377,8 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
     private weak var speechPlayer: AetherPlayer?
     /// Words the speech model heard this item, for generated subtitles.
     private var heardWords = SpokenWordStore()
+    private var captionRenderer = ContentFilterManager.CaptionRenderer()
+    private var generatedCueTask: Task<Void, Never>?
     /// The engine's cues, kept while generated subtitles hold the overlay.
     private var engineCues: [AetherSubtitleCue] = []
     private var muteEdgeWork: DispatchWorkItem?
@@ -715,6 +733,9 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
     private var pausedPosterTimers: [Timer] = []
     private static let pauseScreenSchedule: [(delay: TimeInterval, tier: PausePresentation)] =
         [(10, .info), (30, .art), (120, .dimmed)]
+    /// Settings > Playback > Pause Screen. Off leaves the paused frame on screen.
+    static let pauseScreenKey = "pauseScreen"
+    static var pauseScreenEnabled: Bool { SettingsStore.bool(pauseScreenKey, default: true) }
     /// True while a rail panel is presented, so the pause screen stays off.
     /// Set by `PlayerContainerViewController`.
     var isRailPanelOpen = false {
@@ -768,6 +789,7 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
             self?.timelineReport(state, at: time) ?? { nil }
         }
         timeline.onTerminated = { [weak self] in self?.endForServerTermination($0) }
+        timeline.onDirectPlayWithdrawn = { [weak self] in self?.serverWithdrewDirectPlay($0) }
         return timeline
     }()
     /// `.provider` only: the play session's reporter. Recreated when the
@@ -904,12 +926,15 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
     private var cinemaFeatureVersion: VersionChoice?
     private var cinemaStopped = false
     private var hasCheckedCinemaExtras = false
+    /// The movie's previous resume point belongs to it until it actually starts playing.
+    private var waitingForCinemaMovieToStart = false
     /// The item that already moved on, so a skip racing the clip's end advances once.
     private var cinemaAdvancedGeneration: Int?
     private var pendingCinemaAdvanceGeneration: Int?
     /// The clips the server plays before a movie. Tests stub the server here.
-    var plexCinemaExtras: (_ serverURL: String, _ authToken: String, _ ratingKey: String, _ count: Int) async throws -> [PlexMetadata] = {
-        try await PlexNetworkManager.shared.cinemaExtras(serverURL: $0, authToken: $1, ratingKey: $2, count: $3)
+    var plexCinemaExtras: (_ serverURL: String, _ authToken: String, _ ratingKey: String, _ count: Int,
+                          _ includePreRolls: Bool) async throws -> [PlexMetadata] = {
+        try await PlexNetworkManager.shared.cinemaExtras(serverURL: $0, authToken: $1, ratingKey: $2, count: $3, includePreRolls: $4)
     }
 
     var isPlayingCinemaExtra: Bool { cinemaFeature != nil }
@@ -919,13 +944,16 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
         guard !hasCheckedCinemaExtras else { return }
         hasCheckedCinemaExtras = true
         let count = CinemaExtras.count
+        let playPreRolls = CinemaExtras.playPreRolls
         guard case .plex = source, let ratingKey = metadata.ratingKey,
               CinemaExtras.applies(type: metadata.type, startOffset: startOffset,
-                                   inPlaylist: playQueue != nil, count: count) else { return }
+                                   inPlaylist: playQueue != nil, count: count, playPreRolls: playPreRolls),
+              !WatchTogetherCoordinator.shared.blocksLocalAdvance(self) else { return }
+        waitingForCinemaMovieToStart = true
         let stops = stopCount
         // Any failure here plays the movie: extras are never worth blocking it.
-        guard let clips = try? await plexCinemaExtras(serverURL, authToken, ratingKey, count),
-              stops == stopCount, let first = clips.first else { return }
+        guard let clips = try? await plexCinemaExtras(serverURL, authToken, ratingKey, count, playPreRolls),
+              stops == stopCount, !Task.isCancelled, let first = clips.first else { return }
         cinemaFeature = metadata
         // Server order, or the version's index into the file list is lost on the way back.
         cinemaFeature?.Media = serverOrderedMedia
@@ -950,6 +978,10 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
         cinemaAdvancedGeneration = itemGeneration
         activeMarker = nil
         showSkipButton = false
+        if startsWithControlsHidden && !isRailPanelOpen { showControls = false }
+        currentAudioTrackId = nil
+        currentSubtitleTrackId = nil
+        generatedSubtitlesPickedOn = nil
         nextEpisode = cinemaQueue.isEmpty ? cinemaFeature : cinemaQueue.removeFirst()
         await playNextEpisode()
     }
@@ -1015,6 +1047,9 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
         self.playQueue = playQueue
         self.loadingArtImage = loadingArtImage
         self.loadingThumbImage = loadingThumbImage
+        let hideControls = Self.hidePlaybackControlsOnStart
+        self.startsWithControlsHidden = hideControls
+        self.showControls = !hideControls
         // The server's duration until the engine reports its own, so the bar's
         // fill shows with the first times instead of a second after them.
         self.duration = Self.metadataDuration(metadata)
@@ -1168,6 +1203,14 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
                 let captions = subtitle == Self.generatedSubtitleId
                 self?.syncSpeechRecognition(player: player, wanted: (filtering || captions) && model == .ready)
             }
+            .store(in: &cancellables)
+
+        // Rebuild from the original words even if no new speech arrives.
+        // refreshSettings publishes isEnabled on every settings reload.
+        contentFilter.$isEnabled.combineLatest(contentFilter.$isPaused)
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.refreshGeneratedCues() }
             .store(in: &cancellables)
 
         // Pausing, Settings, or a list or file arriving all change whether a track is read unseen.
@@ -1473,12 +1516,23 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
 
     private func captionWordsHeard(_ words: [SpokenWord], covering range: ClosedRange<Double>) {
         heardWords.add(words, covering: range)
-        if showsGeneratedSubtitles { aetherSubtitleModel.update(cues: generatedCues()) }
+        refreshGeneratedCues()
     }
 
-    private func generatedCues() -> [AetherSubtitleCue] {
-        SpeechCaptions.lines(from: heardWords.words).map { line in
-            AetherSubtitleCue(id: Int(line.start * 1000), startTime: line.start, endTime: line.end, body: .text(line.text))
+    private func refreshGeneratedCues() {
+        generatedCueTask?.cancel()
+        guard showsGeneratedSubtitles else { return }
+        guard !heardWords.words.isEmpty else {
+            aetherSubtitleModel.update(cues: [])
+            return
+        }
+        let filter = contentFilter.captionFilter
+        generatedCueTask = Task { [weak self, captionRenderer, words = heardWords.words] in
+            let lines = await captionRenderer.lines(for: words, filter: filter)
+            guard !Task.isCancelled, let self, self.showsGeneratedSubtitles else { return }
+            self.aetherSubtitleModel.update(cues: lines.map { line in
+                AetherSubtitleCue(id: Int(line.start * 1000), startTime: line.start, endTime: line.end, body: .text(line.text))
+            })
         }
     }
 
@@ -1600,8 +1654,6 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
     }
 
     func prepareStreamURL() async {
-        let networkManager = PlexNetworkManager.shared
-
         guard metadata.ratingKey != nil else { return }
 
         // Sticky per-item subtitle delay (OSD stepper).
@@ -1897,7 +1949,9 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
                         if case .hls = self.activeRoute { playsOriginal = self.canPlayOriginalAfterTranscodeFailure }
                         // Recorded even when the HLS fallback rescues it.
                         let itemError = item.error ?? PlayerError.loadFailed(message)
-                        if !playsOriginal {
+                        // The file already answered 404: PMS starts its transcode anyway, then 404s the segments.
+                        let missingFile = self.directPlayProbeStatus == 404 ? self.hlsStartFailure() : nil
+                        if !playsOriginal, missingFile == nil {
                             self.diagnostics.recordPrimaryFailure(
                                 itemError,
                                 kind: self.classifyDirectPlayFailure(PlayerError.loadFailed(message)),
@@ -1939,8 +1993,10 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
                             }
                             break
                         }
-                        self.errorMessage = PlayerError.loadFailed(message).userFacingDescription
-                        self.updatePlaybackState(.failed(.loadFailed(message)))
+                        if let missingFile { self.diagnostics.capture(missingFile, event: "fallback_item_failed") }
+                        let failure = missingFile ?? .loadFailed(message)
+                        self.errorMessage = failure.userFacingDescription
+                        self.updatePlaybackState(.failed(failure))
                     case .unknown:
                         print("[Player] AVPlayerItem status: unknown")
                     @unknown default:
@@ -2011,9 +2067,13 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
     private var bufferingStartedAt: Date?
 
     func updatePlaybackState(_ state: UniversalPlaybackState) {
-        // A trailer that fails must not stop the movie behind it.
+        // A clip that fails must not stop the movie behind it.
         if case .failed = state, isPlayingCinemaExtra {
-            Task { await advanceCinemaExtras() }
+            let generation = itemGeneration
+            Task {
+                guard generation == itemGeneration else { return }
+                await advanceCinemaExtras()
+            }
             return
         }
         #if DEBUG
@@ -2040,8 +2100,14 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
             startControlsHideTimer()
             UIApplication.shared.isIdleTimerDisabled = true
             cancelPausedPosterTimer()
+        } else if state == .paused && !Self.pauseScreenEnabled {
+            // Without the pause screen the controls leave after 8 s paused, as in
+            // the Apple TV app, and the paused frame stays until the screensaver.
+            startControlsHideTimer()
         } else {
             controlsTimer?.invalidate()
+        }
+        if state != .playing {
             if state == .paused || state == .ended || state == .idle {
                 UIApplication.shared.isIdleTimerDisabled = false
             }
@@ -2179,6 +2245,8 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
         // After the fetch above, because both key off the file, the external
         // ids and the subtitle streams that hub items arrive without.
         contentFilter.beginItem(contentFilterItem())
+        generatedCueTask?.cancel()
+        captionRenderer = ContentFilterManager.CaptionRenderer()
         heardWords = SpokenWordStore()
         // A purged or never-finished speech model downloads again.
         if contentFilter.isEnabled { SpeechModelStore.shared.prepare() }
@@ -2215,7 +2283,7 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
         await ensureStreamURLPrepared()
         guard stops == stopCount, generation == itemGeneration, !Task.isCancelled else { return }
 
-        guard let url = streamURL else {
+        guard streamURL != nil else {
             errorMessage = String(localized: "No stream URL available")
             playbackState = .failed(.invalidURL)
             return
@@ -2262,9 +2330,8 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
                 player?.play()
             }
 
-            // Index for Siri Suggestions. The activity replays by Plex
-            // ratingKey, so a provider item has none.
-            if case .plex = source {
+            // Index the Plex title for Siri Suggestions after cinema clips have finished.
+            if case .plex = source, !isPlayingCinemaExtra {
                 let activity = NSUserActivity(activityType: "com.rivulet.playMedia")
                 activity.title = metadata.title
                 activity.isEligibleForSearch = true
@@ -3014,8 +3081,11 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
                 // rebuilds the pipeline. A user turn-off does not come through here.
                 // A track read unseen for the content filter is not the user's pick.
                 guard let self, let id, self.silentSubtitleTrackId == nil else { return }
-                // Generated subtitles are not an engine track: an engine re-activation (after a reload) is undone, not adopted.
-                if self.showsGeneratedSubtitles {
+                // Not a pick the host holds: generated subtitles' cues, or a fresh
+                // item's default after a reload. Undone, not adopted (#900).
+                guard Self.adoptsEngineSubtitle(hostSelection: self.currentSubtitleTrackId,
+                                                silentReadingActive: self.silentSubtitleTrackId != nil,
+                                                showsGenerated: self.showsGeneratedSubtitles) else {
                     self.aetherPlayer?.selectSubtitleTrack(id: nil)
                     return
                 }
@@ -3565,6 +3635,8 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
     /// First half of moving onto an HLS URL: stops the outgoing Plex transcode and any
     /// Aether session, and points the session at the new URL. The caller preflights.
     func beginHLSSwitch(to hls: (url: URL, headers: [String: String], sessionId: String?)) {
+        // The timeline keeps this id on the transcode: a re-decision must not reopen direct play under it.
+        PlexNetworkManager.shared.playSessions.ended(plexPlaybackSessionIdentifier)
         stopOutgoingTranscode()
         cancelAetherStallWatchdog()
         // Left running, Aether keeps its audio under the AVPlayer and holds the
@@ -4448,6 +4520,9 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
         titleLogoResolveTask?.cancel()
         titleLogoResolveTask = nil
         clearReplayWindow(reason: "playback stopped")
+        generatedCueTask?.cancel()
+        captionRenderer = ContentFilterManager.CaptionRenderer()
+        heardWords = SpokenWordStore()
         contentFilter.reset()
         muteEdgeWork?.cancel()
         muteEdgeWork = nil
@@ -4688,7 +4763,7 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
                 case .kick:
                     let time = self.currentTime
                     self.logStuckPlayback("kick", at: time)
-                    await player.seek(to: min(max(0, time + 0.1), max(player.duration, time)))
+                    await player.seek(to: StallWatchdogPolicy.stallKickTarget(currentTime: time))
                     player.play()
                 case .giveUp:
                     self.aetherStallWatchdogTask = nil
@@ -5069,19 +5144,9 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
         // The engine caches its own decodes; prefetching would only pull bytes
         // over the playback link.
         guard currentScrubThumbnailSource == .server else { return }
-        // Debug: Log metadata structure
         if let media = metadata.Media {
-            //print("🖼️ [THUMB] Media count: \(media.count)")
-            if let firstMedia = media.first {
-                //print("🖼️ [THUMB] First media id: \(firstMedia.id)")
-                if let parts = firstMedia.Part {
-                    //print("🖼️ [THUMB] Part count: \(parts.count)")
-                    if let firstPart = parts.first {
-                        //print("🖼️ [THUMB] First part id: \(firstPart.id)")
-                    }
-                } else {
-                    print("⚠️ [THUMB] No Part array in media")
-                }
+            if let firstMedia = media.first, firstMedia.Part == nil {
+                print("⚠️ [THUMB] No Part array in media")
             }
         } else {
             print("⚠️ [THUMB] No Media array in metadata")
@@ -5117,8 +5182,8 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
         // future playback sessions restore it.
         selectAudioTrackWithoutSaving(id: id)
 
-        // Picking what the intent already chooses (Original's main track) leaves it alone.
-        if let track = audioTracks.first(where: { $0.id == id }),
+        // Cinema clip picks belong to the clip. Picking the existing intent also leaves it alone.
+        if !isPlayingCinemaExtra, let track = audioTracks.first(where: { $0.id == id }),
            TrackIntentResolver.resolveAudio(intent: TrackIntentStore.effectiveAudioIntent, in: audioTracks)?.id != id {
             TrackIntentStore.audioIntent = AudioIntent(from: track)
         }
@@ -5159,6 +5224,7 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
             generatedSubtitlesPickedOn = metadata.ratingKey
             return
         }
+        guard !isPlayingCinemaExtra else { return }
         TrackIntentStore.savePick(
             id.flatMap { id in subtitleTracks.first { $0.id == id } }, audioLanguage: playingAudioLanguage)
     }
@@ -5169,7 +5235,8 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
     @Published private(set) var subtitleSearchAvailable = false
 
     private var subtitleSearcher: (any SubtitleSearching)? {
-        switch source {
+        guard !isPlayingCinemaExtra else { return nil }
+        return switch source {
         case .plex:
             metadata.ratingKey.map { PlexSubtitleSearch(serverURL: serverURL, token: authToken, ratingKey: $0) }
         case .provider(let playback):
@@ -5305,7 +5372,11 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
             }
             // Re-read every call: the engine renumbers its tracks mid-session
             // (an audio switch rebuilds them), so its active index is authoritative.
-            if silentSubtitleTrackId == nil, !showsGeneratedSubtitles, let active = ap.activeSubtitleTrackId {
+            // Only onto a selection the host already holds (#900).
+            if Self.adoptsEngineSubtitle(hostSelection: currentSubtitleTrackId,
+                                         silentReadingActive: silentSubtitleTrackId != nil,
+                                         showsGenerated: showsGeneratedSubtitles),
+               let active = ap.activeSubtitleTrackId {
                 if active != currentSubtitleTrackId { noteCaptions("track list rebuilt; taking the engine's active subtitle track") }
                 currentSubtitleTrackId = active
             }
@@ -5430,8 +5501,10 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
         currentSubtitleTrackId = id
         if generated {
             SpeechModelStore.shared.prepare()
-            aetherSubtitleModel.update(cues: generatedCues())
+            if !wasGenerated { aetherSubtitleModel.update(cues: []) }
+            refreshGeneratedCues()
         } else if wasGenerated {
+            generatedCueTask?.cancel()
             aetherSubtitleModel.update(cues: engineCues)
         }
         syncSilentSubtitleRead()
@@ -5441,6 +5514,18 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
             clearTranscodeSubtitles()
             reloadTranscodeForTrackChange()
         }
+    }
+
+    /// Whether a subtitle track the engine reports active is adopted into the host's
+    /// current selection. The engine renumbers its tracks mid-session (an audio switch
+    /// rebuilds them), so its active index is authoritative, but only onto a pick the
+    /// host already holds: a pick appearing while the host holds none is a reload's
+    /// default legible selection, and adopting it is what switched subtitles on by
+    /// themselves after a stall recovery (#900).
+    nonisolated static func adoptsEngineSubtitle(hostSelection: Int?,
+                                                 silentReadingActive: Bool,
+                                                 showsGenerated: Bool) -> Bool {
+        hostSelection != nil && !silentReadingActive && !showsGenerated
     }
 
     private func plexAudioTracksFromMetadata() -> [MediaTrack] {
@@ -5510,9 +5595,10 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
         controlsTimer?.invalidate()
         controlsTimer = Timer.scheduledTimer(withTimeInterval: controlsHideDelay, repeats: false) { [weak self] _ in
             guard let self else { return }
-            let isPlaying = self.playbackState == .playing
+            let mayHide = self.playbackState == .playing
+                || (self.playbackState == .paused && !Self.pauseScreenEnabled && !self.isScrubbing)
             Task { @MainActor [weak self] in
-                guard let self, isPlaying else { return }
+                guard let self, mayHide else { return }
                 // Re-check at FIRE time: a panel can open after the timer was
                 // already armed. The arm-time guard alone leaves that timer running.
                 guard !self.isRailPanelOpen else { return }
@@ -5545,7 +5631,7 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
     /// panel is open (`isRailPanelOpen`): the pause screen is full-screen and
     /// would show through/around the panel.
     private func startPausedPosterTimer() {
-        guard !isRailPanelOpen else { return }
+        guard !isRailPanelOpen, Self.pauseScreenEnabled else { return }
         pausedPosterTimers.forEach { $0.invalidate() }
         pausedPosterTimers = Self.pauseScreenSchedule.map { step in
             Timer.scheduledTimer(withTimeInterval: step.delay, repeats: false) { [weak self] _ in
@@ -5595,6 +5681,8 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
             if activeMarker == nil {
                 activeMarker = PlexMarker(type: "cinemaExtra")
                 showSkipButton = true
+                // Keep the first frame clear while leaving Skip available in the controls.
+                if startsWithControlsHidden { dismissSkipPill() }
             }
             return
         }
@@ -5619,6 +5707,7 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
             }
 
             if time >= previewStart && time < recap.endTimeSeconds {
+                releaseActiveMarker(unlessItIs: recap)
                 handleRecapMarkerActive(recap, currentTime: time)
                 return
             }
@@ -5654,6 +5743,7 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
             }
 
             if time >= previewStart && time < intro.endTimeSeconds {
+                releaseActiveMarker(unlessItIs: intro)
                 handleMarkerActive(intro, isIntro: true, currentTime: time)
                 return
             }
@@ -5692,6 +5782,7 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
             // the native Up Next card, which presents at the marker start. Only
             // show if the credits marker is in a valid position.
             if creditsAreValid && time >= credits.startTimeSeconds && time < credits.endTimeSeconds {
+                releaseActiveMarker(unlessItIs: credits)
                 handleCreditsMarkerActive(credits, currentTime: time)
 
                 // Trigger post-video summary when FIRST credits marker actually starts
@@ -5726,6 +5817,7 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
             }
 
             if time >= previewStart && time < commercial.endTimeSeconds {
+                releaseActiveMarker(unlessItIs: commercial)
                 handleCommercialMarkerActive(commercial, currentTime: time)
                 return
             }
@@ -5747,6 +5839,21 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
             userDeclinedAutoSkip = false
             cancelSkipCountdownTimer()
         }
+    }
+
+    /// Playback ran from one marker straight into the next: an intro's lead-in starts
+    /// before the recap ends, so no tick lands between them to clear the pill. Drop the
+    /// old marker (and its countdown) so the new one can take the pill. If the new marker's
+    /// handler then shows nothing (kind off, already skipped), the pill simply goes away.
+    /// Compares type and start as well as id: backfilled markers share one id per kind.
+    private func releaseActiveMarker(unlessItIs marker: PlexMarker) {
+        guard let active = activeMarker, !isPlayingCinemaExtra,
+              active.type != marker.type || active.id != marker.id
+                || active.startTimeOffset != marker.startTimeOffset else { return }
+        activeMarker = nil
+        showSkipButton = false
+        userDeclinedAutoSkip = false
+        cancelSkipCountdownTimer()
     }
 
     /// Handle when playback enters an intro marker range (or preview window)
@@ -5816,13 +5923,31 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
         skipCountdownSeconds = 0
     }
 
-    /// Cancel the auto-skip countdown (user pressed Menu during the countdown).
-    /// Leaves the manual pill up but declines auto-skip for the current marker.
     /// Menu on the floating pill: hide it until the next marker; the controls still offer it.
     func dismissSkipPill() {
         skipPillDismissed = true
     }
 
+    /// Fades a floating Skip after a while (#768). An auto-skip countdown and Up Next's pill stay.
+    /// Called whenever the chrome is re-evaluated, so a running timer is left alone.
+    func updateSkipPillFade() {
+        guard skipPillOwnsFocus, !upNextCollapsed, skipCountdownSeconds == 0,
+              !UIAccessibility.isVoiceOverRunning else {
+            skipPillFadeTask?.cancel()
+            skipPillFadeTask = nil
+            return
+        }
+        guard skipPillFadeTask == nil else { return }
+        skipPillFadeTask = Task { [weak self, skipPillFadeDelay] in
+            try? await Task.sleep(for: skipPillFadeDelay)
+            guard !Task.isCancelled, let self else { return }
+            self.skipPillFadeTask = nil
+            self.dismissSkipPill()
+        }
+    }
+
+    /// Cancel the auto-skip countdown (user pressed Menu during the countdown).
+    /// Leaves the manual pill up but declines auto-skip for the current marker.
     func cancelSkipCountdown() {
         guard skipCountdownTimer != nil || skipCountdownSeconds > 0 else { return }
 
@@ -5973,7 +6098,7 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
         if upNextCollapsed { return String(localized: "Up Next") }
         guard let marker = activeMarker else { return String(localized: "Skip") }
         if isPlayingCinemaExtra {
-            return String(localized: "Skip Trailer")
+            return metadata.isCinemaTrailer ? String(localized: "Skip Trailer") : String(localized: "Skip Pre-Roll")
         } else if marker.isIntro {
             return String(localized: "Skip Intro")
         } else if marker.isCredits {
@@ -6735,7 +6860,7 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
         // Check if next episode was prefetched
         // The cache holds the selected server's ratingKeys; another server's can collide.
         if let ratingKey = metadata.ratingKey, PlexAuthManager.shared.selectedServerURL == serverURL,
-           let cached = await PlexDataStore.shared.getCachedNextEpisode(for: ratingKey) {
+           let cached = PlexDataStore.shared.getCachedNextEpisode(for: ratingKey) {
             return cached
         }
 
@@ -6764,9 +6889,6 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
                 return nextEp
             }
 
-            // Debug: show what episodes and indexes we have
-            let episodeInfo = sortedEpisodes.map { "E\($0.index ?? -1): \($0.title ?? "?")" }
-
             // End of season - try next season
             guard let showKey = metadata.grandparentRatingKey,
                   let seasonIndex = metadata.parentIndex else {
@@ -6786,7 +6908,6 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
 
             guard let nextSeason = sortedSeasons.first(where: { ($0.index ?? 0) > seasonIndex }),
                   let nextSeasonKey = nextSeason.ratingKey else {
-                let seasonIndexes = sortedSeasons.compactMap { $0.index }
                 return nil
             }
 
@@ -7356,7 +7477,7 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
         timeline.tick(time, force: force)
     }
 
-    private func timelineReport(_ state: PlaybackTimeline.State, at time: TimeInterval) -> @MainActor () async -> String? {
+    private func timelineReport(_ state: PlaybackTimeline.State, at time: TimeInterval) -> @MainActor () async -> ServerSessionChange? {
         if case .provider = source {
             let reportState: String
             switch state {
@@ -7389,8 +7510,8 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
         return timeline.enqueue(report)
     }
 
-    private func preparePlexReport(time: TimeInterval, state: String, force: Bool) -> (@MainActor @Sendable () async -> String?)? {
-        guard !isPlayingCinemaExtra, !serverEndedPlayback else { return nil }
+    private func preparePlexReport(time: TimeInterval, state: String, force: Bool) -> (@MainActor @Sendable () async -> ServerSessionChange?)? {
+        guard !isPlayingCinemaExtra, !waitingForCinemaMovieToStart, !serverEndedPlayback else { return nil }
         if state == "stopped" {
             if plexStopDelivery == nil { plexStopDelivery = PlexStopDelivery() }
             timeline.close()
@@ -7415,11 +7536,11 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
                     forceReport: force, sessionIdentifier: sessionIdentifier, server: server)
             }
             if case .failed(let pending) = result { stopDelivery?.pendingReport = pending }
-            guard case .sent(let terminated) = result else { return nil }
+            guard case .sent(let change) = result else { return nil }
             stopDelivery?.delivered = true
             stopDelivery?.pendingReport = nil
             if state == "stopped" { stopDelivery?.requiresWatchedUpdate = wasWatched }
-            return terminated
+            return change
         }
     }
 
@@ -7505,6 +7626,13 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
         QualityDecision.fallbackStep(setting: qualityChoice, measuredKbps: lastThroughput?.kbps)
     }
 
+    /// The server took back direct play mid-play (#572): its transcode carries on from the playhead.
+    private func serverWithdrewDirectPlay(_ reason: String) {
+        guard canFallBackToTranscodeAfterOriginalFailure else { return endForServerTermination(reason) }
+        recoverFromOriginalFailure(reason: "direct_play_withdrawn")
+        showDirectPlayRefusedNotice()
+    }
+
     /// The server stopped this stream (dashboard Stop, paused too long): stop and show its reason (#403).
     private func endForServerTermination(_ reason: String) {
         if case .failed = playbackState { return }
@@ -7522,7 +7650,9 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
         if case .plex = source, plexTimelineStopped { return }
         if case .provider = source, providerReporter == nil { return }
         switch newState {
-        case .playing: timeline.transportChanged(.playing)
+        case .playing:
+            waitingForCinemaMovieToStart = false
+            timeline.transportChanged(.playing)
         case .paused: timeline.transportChanged(.paused, hasStarted: currentItemHasStarted)
         case .buffering, .loading:
             guard currentItemHasStarted || providerReporterStarted else { return }
@@ -7540,7 +7670,7 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
     }
 
     func reportFinalProgress(time: TimeInterval, duration: TimeInterval) async {
-        guard !isPlayingCinemaExtra else { return }
+        guard !isPlayingCinemaExtra, !waitingForCinemaMovieToStart else { return }
         // The server ended the session: nothing to report, but its watch state may have moved.
         guard !serverEndedPlayback else {
             NotificationCenter.default.post(name: .plexDataNeedsRefresh, object: nil)
@@ -7591,7 +7721,7 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
         return playbackReports.enqueue { _ = await report() }
     }
 
-    private func prepareProviderReport(_ state: String, at position: TimeInterval) -> (@MainActor @Sendable () async -> String?)? {
+    private func prepareProviderReport(_ state: String, at position: TimeInterval) -> (@MainActor @Sendable () async -> ServerSessionChange?)? {
         guard let reporter = providerReporter else { return nil }
         let ledger = providerReportLedger, key = providerReportingKey, timeout = providerReportTimeout
         return {
@@ -7608,7 +7738,7 @@ final class UniversalPlayerViewModel: ObservableObject, WatchTogetherPlayer {
 
     /// Mark current content as watched (for use before transitioning to next episode)
     func markCurrentAsWatched() async {
-        guard !isPlayingCinemaExtra else { return }
+        guard !isPlayingCinemaExtra, !waitingForCinemaMovieToStart else { return }
         // A provider session stays open: this runs at the credits while the
         // video keeps playing, and `stopped` would end the server session
         // (and a transcode) under it. `.ended`, exit and the swap stop it.

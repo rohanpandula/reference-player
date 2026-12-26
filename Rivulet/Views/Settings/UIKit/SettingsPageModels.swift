@@ -181,7 +181,8 @@ enum SettingsContent {
 
     /// Rows a restricted (managed) Plex profile does not get: other servers,
     /// sources, sign-out, and the parental controls themselves.
-    static let ownerOnlyRowIDs: Set<String> = ["cat_servers", "liveTVSources", "hdr_Filtering", "cat_contentFilter", "profilePickerOnLaunch", "iCloudSync"]
+    static let ownerOnlyRowIDs: Set<String> = ["cat_servers", "liveTVSources", "hdr_Filtering", "cat_contentFilter",
+                                               "profilePickerOnLaunch", "iCloudSync", HouseholdDefaults.matchKey]
 
     static func rows(for page: SettingsPage) -> [SettingsRowItem] {
         let rows = allRows(for: page)
@@ -226,6 +227,7 @@ enum SettingsContent {
         case .profilePickerPicker:    return profilePickerPicker
         case .skipModePicker:         return skipModePicker
         case .creditsPicker:          return creditsPicker
+        case .beforeMovies:           return beforeMovies
         case .cinemaTrailersPicker:   return cinemaTrailersPicker
         case .skipIntervalPicker:     return skipIntervalPicker
         case .skipBackIntervalPicker: return skipBackIntervalPicker
@@ -496,7 +498,8 @@ enum SettingsContent {
             // Leading block is unheaded, like an Apple TV Settings page's first
             // group: it sits directly under the page title.
             SettingsRowItem(id: "libraries", title: "Sidebar", kind: .navigation(.libraries)),
-            // App Icon row withheld on tvOS: App Store Connect rejects the alternate icons (ITMS-90471).
+            SettingsRowItem(id: "appIcon", title: "App Icon",
+                            kind: .navigationValue(.appIconPicker, value: { AppIcon.current.title })),
             // Profiles themselves are switched from the sidebar now, so this is
             // all that is left of the retired User Profiles page.
             SettingsRowItem(id: "profilePickerOnLaunch", title: "Profile Picker",
@@ -521,6 +524,12 @@ enum SettingsContent {
                             kind: .navigationValue(.homeHeroPicker, value: { homeHeroTitle })),
             toggle("personalizedRecs", "Personalized Recommendations", key: "enablePersonalizedRecommendations", default: false)
         ]
+        if HouseholdDefaults.severalAppleTVUsers, PlexUserProfileManager.shared.hasMultipleProfiles,
+           let picker = rows.firstIndex(where: { $0.id == "profilePickerOnLaunch" }) {
+            rows.insert(SettingsRowItem(id: HouseholdDefaults.matchKey, title: "Match Apple TV User", kind: .toggle(
+                get: { HouseholdDefaults.matchSetting }, set: { HouseholdDefaults.setMatchesAppleTVUser($0) })),
+                        at: picker + 1)
+        }
         rows += [
             .header("Library"),
             toggle("libraryHero", "Hero", key: "showLibraryHero", default: true),
@@ -530,6 +539,7 @@ enum SettingsContent {
             .header("Details"),
             SettingsRowItem(id: "detailRating", title: "Rating",
                             kind: .navigationValue(.detailRatingPicker, value: { MediaRating.detailSource.name })),
+            toggle("themeMusic", "Theme Music", key: ThemeMusic.key, default: false),
 
             .header("Live TV"),
         ] + liveTVLookRows + [
@@ -583,12 +593,18 @@ enum SettingsContent {
                     (vc as? SettingsPageViewController)?.reloadRows()
                 })),
         ] + PrivateSettings.integrationRows + [
-            .header("Resume"),
+            .header("Start & Pause"),
             toggle("instantResume", "Instant Resume", key: "continueWatchingInstantResume", default: true),
             // The prompt only has anything to interrupt while a Continue
             // Watching tile plays on Select, so it dims with Instant Resume off.
             toggle("promptResumeOrRestart", "Resume or Restart Prompt", key: "promptResumeOrRestart", default: false,
                    enabledWhen: { SettingsStore.bool("continueWatchingInstantResume", default: true) }),
+            SettingsRowItem(id: UniversalPlayerViewModel.hidePlaybackControlsOnStartKey, title: "Startup Controls",
+                            kind: .cycle(value: {
+                                UniversalPlayerViewModel.hidePlaybackControlsOnStart
+                                    ? String(localized: "Hidden") : String(localized: "Shown")
+                            }, next: { UniversalPlayerViewModel.hidePlaybackControlsOnStart.toggle() })),
+            toggle("pauseScreen", "Pause Screen", key: UniversalPlayerViewModel.pauseScreenKey, default: true),
             .header("Streaming Quality"),
             SettingsRowItem(id: "homeStreamingQuality", verbatim: String(localized: "streaming.home", defaultValue: "Home"),
                             kind: .navigationValue(.homeQualityPicker, value: {
@@ -621,8 +637,7 @@ enum SettingsContent {
                             kind: .navigationValue(.autoplayLimitPicker, value: { AutoplayLimit.current.description })),
             SettingsRowItem(id: "atTheCredits", title: "Credits",
                             kind: .navigationValue(.creditsPicker, value: { CreditsBehavior.current().label })),
-            SettingsRowItem(id: "cinemaTrailers", title: "Trailers Before Movies",
-                            kind: .navigationValue(.cinemaTrailersPicker, value: { cinemaTrailersTitle(CinemaExtras.count) })),
+            SettingsRowItem(id: "beforeMovies", title: "Before Movies", kind: .navigation(.beforeMovies)),
             .header("Home Theater"),
         ] + dolbyVisionRows + [
             toggle("upscaleLowResolution", "Upscale SD and 720p", key: AetherPlayer.upscaleKey, default: false),
@@ -1621,7 +1636,7 @@ enum SettingsContent {
             (vc as? SettingsPageViewController)?.reloadRows()
             Task {
                 await LiveTVDataStore.shared.refreshChannels()
-                await LiveTVDataStore.shared.loadEPG()
+                await LiveTVDataStore.shared.loadEPG(force: true)
                 refreshingSourceID = nil
                 (vc as? SettingsPageViewController)?.reloadRows()
             }
@@ -1828,6 +1843,15 @@ enum SettingsContent {
                 isSelected: { CreditsBehavior.current() == behavior },
                 select: { CreditsBehavior.set(behavior) }))
         }
+    }
+
+    private static var beforeMovies: [SettingsRowItem] {
+        [
+            SettingsRowItem(id: "cinemaTrailers", title: "Trailers",
+                            kind: .navigationValue(.cinemaTrailersPicker, value: { cinemaTrailersTitle(CinemaExtras.count) })),
+            toggle(CinemaExtras.preRollsKey, "Play Pre-Rolls", key: CinemaExtras.preRollsKey,
+                   default: CinemaExtras.defaultPlayPreRolls)
+        ]
     }
 
     private static var cinemaTrailersPicker: [SettingsRowItem] {
