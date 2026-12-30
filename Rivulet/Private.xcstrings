@@ -66,6 +66,7 @@
         }
       }
     },
+    "Adds TrueHD Atmos and DTS-HD MA over 8-channel 192 kHz HDMI using BitstreamMediaClock. Needs an AVR connected directly." : {},
     "An M3U playlist link from an IPTV provider you subscribe to, with an optional guide link. Reference Video Player supplies no channels of its own." : {
       "localizations" : {
         "de" : {
@@ -143,6 +144,8 @@
         }
       }
     },
+    "Audio Bitstream" : {},
+    "Bitstream Passthrough" : {},
     "Check Keys" : {},
     "Checks the connection and adds the source if it works. If it does not, Reference Video Player tells you why." : {
       "localizations" : {
@@ -189,6 +192,7 @@
       }
     },
     "Close and reopen the app to load what a new key turns on." : {},
+    "Compressed" : {},
     "Customize how Reference Video Player looks: the sidebar, Top Shelf, hero banners, Home and library rows, and ratings." : {
       "localizations" : {
         "de" : {
@@ -205,6 +209,9 @@
         }
       }
     },
+    "DTS-HD 8-Channel HBR" : {},
+    "Decode DTS:X Instead" : {},
+    "Decodes DTS:X locally while keeping other DTS formats as bitstream. Useful if your receiver drops out on stereo DTS:X switches." : {},
     "Discover and Scores" : {},
     "Discover, recommendations and scores come from TMDB and MDBList with your own free keys. Without a key nothing is fetched from them. Your server's details show either way." : {},
     "FEL, MEL and TrueHD Atmos Tags" : {},
@@ -296,6 +303,7 @@
     },
     "Integrations" : {},
     "Key Check" : {},
+    "Lossless" : {},
     "MDBList Key" : {},
     "Names DV FEL, DV MEL and TrueHD Atmos. Dolby Vision on a second video track plays as HDR and reads HDR beside DV FEL 2-track or DV MEL 2-track. Off shows plain badges." : {},
     "Names what a server cannot: whether a Dolby Vision Profile 7 file is FEL or MEL, read from an index built from your library files. Also names lossless Atmos as TrueHD Atmos." : {},
@@ -534,6 +542,9 @@
       }
     },
     "Send Test Report" : {},
+    "Sends AC-3, E-AC-3 Atmos and DTS core to your receiver over HDMI. Turn off Continuous Audio Connection and Navigation Clicks on Apple TV." : {},
+    "Sends DTS-HD MA and DTS:X over 8-channel 192 kHz HDMI so high-bitrate peaks stay intact instead of dropping to DTS core." : {},
+    "Sends Dolby and DTS bitstreams directly to an HDMI receiver instead of decoding on Apple TV. Experimental; off by default." : {},
     "Sends a snapshot of Reference Video Player's setup and recent logs, and gives you a code to quote in a report. No titles, servers, addresses or passwords." : {
       "localizations" : {
         "de" : {
@@ -759,6 +770,7 @@
         }
       }
     },
+    "TrueHD and DTS-HD" : {},
     "Tvheadend didn't give Reference Video Player a stream for this user. Check its streaming rights, or update Tvheadend." : {
       "localizations" : {
         "de" : {

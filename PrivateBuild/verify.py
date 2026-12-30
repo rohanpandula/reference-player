@@ -33,7 +33,7 @@ REVIEWED_SOURCES = {
     "RivuletCore/Security/URLSession+Attested.swift": "265c688444d7589548caf5565e72c0d9a5a7959aff1017a0ce8cea6b06348a10",
     "RivuletCore/Integrations/DirectMetadata.swift": "f3ce1212cdfe284c7713ce0c805fc0ada5048cd2bb555201d99aae6394309d77",
 }
-TRAITS = {"DualLayerDolbyVision", "DolbyVisionFelCurves", "DolbyVisionStillReshaping", "TrueHDObjectAudio", "DTSXObjectAudio"}
+TRAITS = {"DualLayerDolbyVision", "DolbyVisionFelCurves", "DolbyVisionStillReshaping", "TrueHDObjectAudio", "DTSXObjectAudio", "BitstreamMediaClock"}
 # identity: (source URL, semantic version or None, immutable Git revision)
 PINS = {
     "aetherengine": ("https://github.com/superuser404notfound/AetherEngine", "7.87.0", "5e6a6ca964baa62ad8131952d6800f842d9d5b8d"),
@@ -59,7 +59,7 @@ PINS = {
 # answer instead of the forwarding call compiles and shows nothing.
 # The three private Settings pages, as the forwarding `case` lines in upstream's switches name them.
 # (Height Speakers was the fourth until upstream 1.4.0 brought its own page back.)
-PRIVATE_PAGES = r"case\s+\.homeAssistant,\s*\.formatTags,\s*\.metadataKeys\s*:\s*return\s+"
+PRIVATE_PAGES = r"case\s+\.homeAssistant,\s*\.formatTags,\s*\.metadataKeys,\s*\.bitstreamPassthrough\s*:\s*return\s+"
 HOOKS = (
     ("Rivulet.xcodeproj/project.pbxproj", None,
      r'(?:"ASSETCATALOG_COMPILER_APPICON_NAME\[sdk=appletv\*\]"\s*=\s*ReferencePlayer;[\s\S]*?){2}',
@@ -117,6 +117,9 @@ HOOKS = (
      r"let\s+privateLoad\s*=\s*privateLoadSettings\(\)",
      "the route line's report loses the Height Speakers and Dolby Vision settings (the build fails without it)"),
     ("Rivulet/Services/Plex/Playback/AetherPlayer.swift", "private func loadFile(",
+     r"applyPrivateBitstreamOptions\(&options,\s*isLive:\s*isLive\)",
+     "Audio Bitstream passthrough settings are never applied to loads"),
+    ("Rivulet/Services/Plex/Playback/AetherPlayer.swift", "private func loadFile(",
      r"let\s+p7Route\s*=\s*Self\.beginP7RouteCapture\(\)",
      "the engine's log handler is never set to catch the Profile 7 route line"),
     ("Rivulet/Services/Plex/Playback/AetherPlayer.swift", "private func loadFile(",
@@ -173,7 +176,7 @@ HOOKS = (
      "a new title shows the previous title's heights"),
     # Settings: the private pages, rows and descriptions live in PrivateSettingsContent.swift; these
     # are the only lines that reach them from upstream's three Settings files.
-    ("Rivulet/Views/Settings/SettingsModels.swift", None, r"case\s+homeAssistant,\s*formatTags,\s*metadataKeys\b",
+    ("Rivulet/Views/Settings/SettingsModels.swift", None, r"case\s+homeAssistant,\s*formatTags,\s*metadataKeys,\s*bitstreamPassthrough\b",
      "the private Settings pages are gone (the build fails without them)"),
     ("Rivulet/Views/Settings/SettingsModels.swift", "var title: String {", PRIVATE_PAGES + r"PrivateSettings\.title\(for:\s*self\)",
      "the private Settings pages have no title"),
@@ -466,7 +469,7 @@ def verify(root: Path, require_signing: bool = False,
           f"AetherEngine must remain {engine_version} until explicitly re-reviewed")
     traits_match = re.search(r"traits\s*=\s*\((.*?)\);", engine, re.S)
     traits = set(re.findall(r"\b[A-Za-z][A-Za-z0-9]*\b", traits_match.group(1))) if traits_match else set()
-    check(traits == TRAITS, "Engine traits must be the five reviewed features: both FEL routes, P5 stills, TrueHD and DTS:X heights")
+    check(traits == TRAITS, "Engine traits must be the six reviewed features: both FEL routes, P5 stills, TrueHD and DTS:X heights, and BitstreamMediaClock")
     check("XCLocalSwiftPackageReference" not in project, "Local package overrides need explicit review; they can bypass the pin contract")
 
     locked = read_json(LOCK)
@@ -511,6 +514,10 @@ def verify(root: Path, require_signing: bool = False,
     check(bool(re.search(r"oldSwitch\s*==\s*false\s*\?\s*\.foldCurves\s*:\s*\.dualLayer\b", defaults))
           and "heightSpeakersKey" not in defaults,
           "Defaults must remain Dual Layer and Height Speakers unregistered (Off) (without rewriting the player)")
+    check(bool(re.search(r'enabledKey\s*=\s*"audioBitstreamPassthroughEnabled"', defaults))
+          and bool(re.search(r"defaults\.bool\(forKey:\s*enabledKey\)", defaults))
+          and "audioBitstreamPassthroughEnabled" not in defaults.split("enum PrivateBitstreamSettings")[0],
+          "Audio Bitstream passthrough must default Off")
     # Nothing on anyone's network is contacted until a user configures it: no built-in index URL or
     # Home Assistant address, and Format Tags and reporting both start off.
     index = without_comments(read("RivuletCore/Integrations/FormatIndex.swift"))

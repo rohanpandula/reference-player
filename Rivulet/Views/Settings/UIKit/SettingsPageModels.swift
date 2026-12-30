@@ -242,7 +242,7 @@ enum SettingsContent {
         case .contentFilter:          return contentFilter
         case .contentFilterStrength:  return contentFilterStrength
         case .contentFilterWords:     return contentFilterWords
-        case .homeAssistant, .formatTags, .metadataKeys: return PrivateSettings.rows(for: page)
+        case .homeAssistant, .formatTags, .metadataKeys, .bitstreamPassthrough: return PrivateSettings.rows(for: page)
         }
     }
 

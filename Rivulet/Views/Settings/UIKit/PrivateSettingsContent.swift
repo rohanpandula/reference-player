@@ -27,6 +27,7 @@ enum PrivateSettings {
         case .homeAssistant: return String(localized: "Home Assistant", table: "Private")
         case .formatTags: return String(localized: "Format Tags", table: "Private")
         case .metadataKeys: return String(localized: "Discover and Scores", table: "Private")
+        case .bitstreamPassthrough: return String(localized: "Audio Bitstream", table: "Private")
         default: return ""
         }
     }
@@ -37,6 +38,7 @@ enum PrivateSettings {
         case .homeAssistant: return ("house.fill", .systemTeal)
         case .formatTags: return ("tag.fill", .systemIndigo)
         case .metadataKeys: return ("key.horizontal.fill", .systemGreen)
+        case .bitstreamPassthrough: return ("hifispeaker.2.fill", .systemOrange)
         default: return ("gearshape.fill", .systemGray)
         }
     }
@@ -47,6 +49,7 @@ enum PrivateSettings {
         case .homeAssistant: return homeAssistant
         case .formatTags: return formatTags
         case .metadataKeys: return metadataKeys
+        case .bitstreamPassthrough: return bitstreamPassthrough
         default: return []
         }
     }
@@ -69,6 +72,10 @@ enum PrivateSettings {
                                 let keys = DirectMetadata.storedKeys
                                 let entered = [keys.tmdb.isEmpty ? nil : "TMDB", keys.mdblist.isEmpty ? nil : "MDBList"].compactMap { $0 }
                                 return entered.isEmpty ? String(localized: "Off") : entered.joined(separator: ", ")
+                            })),
+            SettingsRowItem(id: "bitstreamPassthrough", verbatim: String(localized: "Audio Bitstream", table: "Private"),
+                            kind: .navigationValue(.bitstreamPassthrough, value: {
+                                PrivateBitstreamSettings.summaryText()
                             })),
         ]
     }
@@ -200,6 +207,28 @@ enum PrivateSettings {
         return rows
     }
 
+    /// Reference Player: experimental HDMI bitstream passthrough (AetherEngine 7.84+ with BitstreamMediaClock).
+    private static var bitstreamPassthrough: [SettingsRowItem] {
+        var rows = [
+            SettingsRowItem(id: "bp_enabled", verbatim: String(localized: "Bitstream Passthrough", table: "Private"), kind: .toggle(
+                get: { PrivateBitstreamSettings.isEnabled },
+                set: { PrivateBitstreamSettings.isEnabled = $0 })),
+            SettingsRowItem(id: "bp_lossless", verbatim: String(localized: "TrueHD and DTS-HD", table: "Private"), kind: .toggle(
+                get: { PrivateBitstreamSettings.losslessEnabled },
+                set: { PrivateBitstreamSettings.losslessEnabled = $0 })),
+            SettingsRowItem(id: "bp_dtshd_hbr", verbatim: String(localized: "DTS-HD 8-Channel HBR", table: "Private"), kind: .toggle(
+                get: { PrivateBitstreamSettings.dtsHDHighBitRate },
+                set: { PrivateBitstreamSettings.dtsHDHighBitRate = $0 })),
+            SettingsRowItem(id: "bp_decode_dtsx", verbatim: String(localized: "Decode DTS:X Instead", table: "Private"), kind: .toggle(
+                get: { PrivateBitstreamSettings.decodesDTSX },
+                set: { PrivateBitstreamSettings.decodesDTSX = $0 })),
+        ]
+        rows[1].isEnabled = { PrivateBitstreamSettings.isEnabled }
+        rows[2].isEnabled = { PrivateBitstreamSettings.isEnabled && PrivateBitstreamSettings.losslessEnabled }
+        rows[3].isEnabled = { PrivateBitstreamSettings.isEnabled && PrivateBitstreamSettings.losslessEnabled }
+        return rows
+    }
+
     // MARK: Description panel (merged into `SettingsDescriptorStore.descriptors`)
 
     static let descriptors: [String: SettingDescriptor] = [
@@ -258,6 +287,26 @@ enum PrivateSettings {
         "mk_check": SettingDescriptor(
             icon: "checkmark.seal",
             verbatim: String(localized: "Asks each service once whether it accepts your key, and says what each answered: accepted, refused, or not checked because the service was busy or out of reach.", table: "Private")
+        ),
+        "bitstreamPassthrough": SettingDescriptor(
+            icon: "hifispeaker.2.fill",
+            verbatim: String(localized: "Sends Dolby and DTS bitstreams directly to an HDMI receiver instead of decoding on Apple TV. Experimental; off by default.", table: "Private")
+        ),
+        "bp_enabled": SettingDescriptor(
+            icon: "waveform",
+            verbatim: String(localized: "Sends AC-3, E-AC-3 Atmos and DTS core to your receiver over HDMI. Turn off Continuous Audio Connection and Navigation Clicks on Apple TV.", table: "Private")
+        ),
+        "bp_lossless": SettingDescriptor(
+            icon: "hifispeaker.2.fill",
+            verbatim: String(localized: "Adds TrueHD Atmos and DTS-HD MA over 8-channel 192 kHz HDMI using BitstreamMediaClock. Needs an AVR connected directly.", table: "Private")
+        ),
+        "bp_dtshd_hbr": SettingDescriptor(
+            icon: "slider.horizontal.3",
+            verbatim: String(localized: "Sends DTS-HD MA and DTS:X over 8-channel 192 kHz HDMI so high-bitrate peaks stay intact instead of dropping to DTS core.", table: "Private")
+        ),
+        "bp_decode_dtsx": SettingDescriptor(
+            icon: "ear",
+            verbatim: String(localized: "Decodes DTS:X locally while keeping other DTS formats as bitstream. Useful if your receiver drops out on stereo DTS:X switches.", table: "Private")
         ),
     ]
 }

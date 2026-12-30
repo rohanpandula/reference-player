@@ -1337,6 +1337,7 @@
 				DolbyVisionStillReshaping,
 				TrueHDObjectAudio,
 				DTSXObjectAudio,
+				BitstreamMediaClock,
 			);
 		};
 		B2000020AAAA000000000002 /* XCRemoteSwiftPackageReference "LibassBuild" */ = {

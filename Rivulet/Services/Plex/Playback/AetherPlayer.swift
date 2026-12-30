@@ -1273,6 +1273,7 @@ final class AetherPlayer: PlayerProtocol {
         options.dolbyVisionHandling = dv.baseLayerOnly ? .baseLayerOnlyForProfile7 : .automatic
         options.preferDualLayerDolbyVision = dv.dualLayer && Self.displaySupportsDolbyVision
         let privateLoad = privateLoadSettings()
+        applyPrivateBitstreamOptions(&options, isLive: isLive)
         // The engine takes it only for SDR below 1080p and switches it off if it can't keep up.
         options.upscalesLowResolutionVideo = UserDefaults.standard.bool(forKey: Self.upscaleKey)
         options.audioDelaySeconds = AudioSync.seconds()
@@ -1878,6 +1879,24 @@ extension AetherPlayer {
         SpatialSpeakerLayout(rawValue: raw)?.rawValue
     }
     static var engineVersion: String { AetherEngine.version }
+    static var buildsBitstreamMediaClock: Bool {
+        AetherEngine.OptionalComponent.bitstreamMediaClock.isBuiltIn
+    }
+
+    func applyPrivateBitstreamOptions(_ options: inout LoadOptions, isLive: Bool, defaults: UserDefaults = .standard) {
+        guard !isLive, PrivateBitstreamSettings.isEnabled(in: defaults) else { return }
+        var codecs: Set<BitstreamCodec> = BitstreamCodec.compressed
+        let lossless = PrivateBitstreamSettings.losslessEnabled(in: defaults)
+        if lossless {
+            codecs.formUnion(BitstreamCodec.lossless)
+        }
+        options.audioBitstreamPassthroughCodecs = codecs
+        if lossless, Self.buildsBitstreamMediaClock {
+            options.audioBitstreamMediaClock = true
+            options.audioBitstreamDTSHDHighBitRate = PrivateBitstreamSettings.dtsHDHighBitRate(in: defaults)
+        }
+        options.audioBitstreamDecodesDTSX = lossless && PrivateBitstreamSettings.decodesDTSX(in: defaults)
+    }
     /// The object renderer's activity. The engine's telemetry reads it from its native session only
     /// (`nativeVideoSession?.objectAudioActivity`), and the Profile 7 dual-layer route is the software
     /// host, so there the bridge's own session log stands in (`SpatialBridgeLogReader`).

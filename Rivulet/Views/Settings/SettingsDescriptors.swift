@@ -794,7 +794,7 @@ enum SettingsDescriptorStore {
         case .addTvheadend: return ("tv", .systemBlue)
         case .addThreadfin: return ("server.rack", .systemBlue)
         case .addPlaylistURL: return ("list.bullet.rectangle", .systemGreen)
-        case .homeAssistant, .formatTags, .metadataKeys: return PrivateSettings.pageInfo(for: page)
+        case .homeAssistant, .formatTags, .metadataKeys, .bitstreamPassthrough: return PrivateSettings.pageInfo(for: page)
         }
     }
 }

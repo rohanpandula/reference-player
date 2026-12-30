@@ -1,6 +1,6 @@
 {
   "baseline": "62b2f905cf8b54aa632803d340ca5e3f6b7e9ab3",
-  "totals": {"files": 98, "added": 563, "removed": 525},
+  "totals": {"files": 98, "added": 583, "removed": 525},
   "files": {
     ".github/ISSUE_TEMPLATE/bug_report.yml": [1, 1],
     ".github/ISSUE_TEMPLATE/feature_request.yml": [1, 1],
@@ -13,7 +13,7 @@
     "CHANGELOG.md": [5, 4],
     "CLAUDE.md": [3, 0],
     "README.md": [10, 201],
-    "Rivulet.xcodeproj/project.pbxproj": [74, 64],
+    "Rivulet.xcodeproj/project.pbxproj": [75, 64],
     "Rivulet.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved": [9, 0],
     "Rivulet.xcodeproj/xcshareddata/xcschemes/Rivulet Mac.xcscheme": [3, 3],
     "Rivulet.xcodeproj/xcshareddata/xcschemes/Rivulet iOS.xcscheme": [3, 3],
@@ -23,7 +23,7 @@
     "Rivulet/Rivulet.entitlements": [5, 11],
     "Rivulet/RivuletApp.swift": [4, 0],
     "Rivulet/Services/Cache/TopShelfCache.swift": [1, 1],
-    "Rivulet/Services/Plex/Playback/AetherPlayer.swift": [126, 2],
+    "Rivulet/Services/Plex/Playback/AetherPlayer.swift": [145, 2],
     "Rivulet/Services/Plex/Playback/ContentFilter/SpeechWordRecognizer.swift": [9, 6],
     "Rivulet/Services/Siri/PlayMediaIntent.swift": [1, 1],
     "Rivulet/Services/Siri/SearchMediaIntent.swift": [2, 2],

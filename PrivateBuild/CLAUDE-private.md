@@ -104,12 +104,15 @@ a fork string to upstream's `Localizable.xcstrings`; `PrivateBuild/SYNC.md` says
   use the fork's Reference R artwork in `Rivulet/PrivateAssets.xcassets`; upstream's catalogs and
   alternate icons remain intact. Editable artwork and export instructions live in `PrivateBuild/branding/`.
 - **Engine traits** (Quick Reference, "AetherEngine"). Upstream sets one optional trait,
-  `DolbyVisionFelCurves`, and leaves the other four off. This fork sets five in `project.pbxproj`:
+  `DolbyVisionFelCurves`, and leaves the other five off. This fork sets all six in `project.pbxproj`:
   `DualLayerDolbyVision` (P7 FEL composer), `DolbyVisionFelCurves` (P7 FEL curve fold on the
   native route, the fallback when the composer route is not taken), `DolbyVisionStillReshaping`
   (P5 stills), `TrueHDObjectAudio` and `DTSXObjectAudio` (heights rendered from the lossless bed,
-  steered by the stream's objects; off until Settings → Playback → Height Speakers names a layout).
-  A bump must keep all five: `Scripts/restore-package-traits.py` puts them back after
+  steered by the stream's objects; off until Settings → Playback → Height Speakers names a layout),
+  and `BitstreamMediaClock` (experimental tvOS TrueHD / DTS-HD 8-channel bitstream passthrough via
+  Remote IO's undocumented media clock property; off until Settings → Playback → Audio Bitstream
+  enables it). Note that `BitstreamMediaClock` uses private API and is not suitable for App Store
+  distribution. A bump must keep all six: `Scripts/restore-package-traits.py` puts them back after
   `use-profiles`, and `verify.py` fails without them.
 - **Routing policy (VOD), item 2.** DV P7 FEL composes both layers on a DV panel when the
   dual-layer route is taken; otherwise P7 becomes 8.1, FEL with its enhancement layer folded into

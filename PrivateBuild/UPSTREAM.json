@@ -18,7 +18,8 @@
       "DolbyVisionFelCurves",
       "DolbyVisionStillReshaping",
       "TrueHDObjectAudio",
-      "DTSXObjectAudio"
+      "DTSXObjectAudio",
+      "BitstreamMediaClock"
     ],
     "audio_semantics": "bed-regression-from-lossless-channel-presentation (7.57+), objects as statistics"
   },

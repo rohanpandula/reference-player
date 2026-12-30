@@ -74,6 +74,7 @@ final class PrivateSettingsRowsTests: XCTestCase {
             "homeAssistant | navigationValue(homeAssistant) | Home Assistant",
             "formatTags | navigationValue(formatTags) | Format Tags",
             "metadataKeys | navigationValue(metadataKeys) | Discover and Scores",
+            "bitstreamPassthrough | navigationValue(bitstreamPassthrough) | Audio Bitstream",
             "hdr_Start & Pause | header | Start & Pause",
             "instantResume | toggle | Instant Resume",
             "promptResumeOrRestart | toggle | Resume or Restart Prompt",
@@ -122,6 +123,12 @@ final class PrivateSettingsRowsTests: XCTestCase {
             "ha_webhook | textEntry | Webhook ID",
             "ha_test | action | Send Test Report",
         ])
+        XCTAssertEqual(snapshot(.bitstreamPassthrough), [
+            "bp_enabled | toggle | Bitstream Passthrough",
+            "bp_lossless | toggle | TrueHD and DTS-HD",
+            "bp_dtshd_hbr | toggle | DTS-HD 8-Channel HBR",
+            "bp_decode_dtsx | toggle | Decode DTS:X Instead",
+        ])
     }
 
     func test_privatePageTitlesAndPanelHeaders() {
@@ -129,6 +136,7 @@ final class PrivateSettingsRowsTests: XCTestCase {
             (.homeAssistant, "Home Assistant", "house.fill", .systemTeal),
             (.formatTags, "Format Tags", "tag.fill", .systemIndigo),
             (.metadataKeys, "Discover and Scores", "key.horizontal.fill", .systemGreen),
+            (.bitstreamPassthrough, "Audio Bitstream", "hifispeaker.2.fill", .systemOrange),
         ]
         for (page, title, icon, color) in pages {
             XCTAssertEqual(page.title, title)
@@ -146,6 +154,10 @@ final class PrivateSettingsRowsTests: XCTestCase {
             (.playback, "useIntroDB", "useIntroDB"),
             (.formatTags, "ft_enabled", "formatTagsEnabled"),
             (.homeAssistant, "ha_enabled", "homeAssistantReportingEnabled"),
+            (.bitstreamPassthrough, "bp_enabled", PrivateBitstreamSettings.enabledKey),
+            (.bitstreamPassthrough, "bp_lossless", PrivateBitstreamSettings.losslessKey),
+            (.bitstreamPassthrough, "bp_dtshd_hbr", PrivateBitstreamSettings.dtsHDHighBitRateKey),
+            (.bitstreamPassthrough, "bp_decode_dtsx", PrivateBitstreamSettings.decodesDTSXKey),
         ]
         for (page, id, key) in toggles {
             guard case .toggle(let get, let set, _) = try row(id, on: page).kind else { return XCTFail("\(id) is not a toggle") }
@@ -208,6 +220,28 @@ final class PrivateSettingsRowsTests: XCTestCase {
                 }
             }
         }
+        try preservingDefaults([PrivateBitstreamSettings.enabledKey, PrivateBitstreamSettings.losslessKey]) {
+            let rows = SettingsContent.rows(for: .bitstreamPassthrough)
+            PrivateBitstreamSettings.isEnabled = false
+            PrivateBitstreamSettings.losslessEnabled = false
+            XCTAssertEqual(rows.map { $0.isEnabled() }, [true, false, false, false])
+            PrivateBitstreamSettings.isEnabled = true
+            XCTAssertEqual(rows.map { $0.isEnabled() }, [true, true, false, false])
+            PrivateBitstreamSettings.losslessEnabled = true
+            XCTAssertEqual(rows.map { $0.isEnabled() }, [true, true, true, true])
+        }
+    }
+
+    func test_bitstreamDefaultsAndTrait() {
+        let name = "PrivateBitstreamSettingsTests-\(UUID().uuidString)"
+        let suite = UserDefaults(suiteName: name)!
+        defer { suite.removePersistentDomain(forName: name) }
+        XCTAssertTrue(AetherPlayer.buildsBitstreamMediaClock)
+        XCTAssertFalse(PrivateBitstreamSettings.isEnabled(in: suite))
+        XCTAssertFalse(PrivateBitstreamSettings.losslessEnabled(in: suite))
+        XCTAssertFalse(PrivateBitstreamSettings.dtsHDHighBitRate(in: suite))
+        XCTAssertFalse(PrivateBitstreamSettings.decodesDTSX(in: suite))
+        XCTAssertEqual(PrivateBitstreamSettings.summaryText(in: suite), "Off")
     }
 
     func test_privateDescriptors() {
@@ -226,6 +260,11 @@ final class PrivateSettingsRowsTests: XCTestCase {
             ("mk_tmdb", "film", "Your TMDB API Key or Read Access Token (themoviedb.org, Settings, API). It turns on Discover, recommendations and actor biographies. Reopen the app after."),
             ("mk_mdblist", "star.leadinghalf.filled", "Your MDBList key, from mdblist.com under Preferences. It adds Metacritic and Letterboxd scores to a title's details. The free plan allows 1,000 lookups a day."),
             ("mk_check", "checkmark.seal", "Asks each service once whether it accepts your key, and says what each answered: accepted, refused, or not checked because the service was busy or out of reach."),
+            ("bitstreamPassthrough", "hifispeaker.2.fill", "Sends Dolby and DTS bitstreams directly to an HDMI receiver instead of decoding on Apple TV. Experimental; off by default."),
+            ("bp_enabled", "waveform", "Sends AC-3, E-AC-3 Atmos and DTS core to your receiver over HDMI. Turn off Continuous Audio Connection and Navigation Clicks on Apple TV."),
+            ("bp_lossless", "hifispeaker.2.fill", "Adds TrueHD Atmos and DTS-HD MA over 8-channel 192 kHz HDMI using BitstreamMediaClock. Needs an AVR connected directly."),
+            ("bp_dtshd_hbr", "slider.horizontal.3", "Sends DTS-HD MA and DTS:X over 8-channel 192 kHz HDMI so high-bitrate peaks stay intact instead of dropping to DTS core."),
+            ("bp_decode_dtsx", "ear", "Decodes DTS:X locally while keeping other DTS formats as bitstream. Useful if your receiver drops out on stereo DTS:X switches."),
         ]
         for (id, icon, description) in expected {
             XCTAssertEqual(SettingsDescriptorStore.descriptor(for: id)?.icon, icon, id)
