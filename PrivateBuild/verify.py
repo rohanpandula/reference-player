@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 from typing import Optional
 
-BASELINE = "78275f97cd9a93980a4a103c116fd43d83f83268"  # upstream v1.4.2-147, the last upstream release merged into this fork
+BASELINE = "62b2f905cf8b54aa632803d340ca5e3f6b7e9ab3"  # upstream v1.4.2-149, the last upstream release merged into this fork
 LOCK = Path("Rivulet.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved")
 # Reviewed source, pinned byte for byte (sha256). These two files decide what may reach upstream's
 # Workers and where the user's own TMDB and MDBList keys may be sent. Any edit to either, a comment
@@ -30,18 +30,18 @@ LOCK = Path("Rivulet.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.
 # ordinary form or refusing a harmless one; a pin does neither. It is not a proof of where bytes go:
 # that is DirectMetadata's own refusal and redirect rule, and the Swift tests that exercise them.
 REVIEWED_SOURCES = {
-    "RivuletCore/Security/URLSession+Attested.swift": "2b9df423b433693903d9c2f57ed96649453e4481b40f7f7d0b19dcb5b3ce57fd",
+    "RivuletCore/Security/URLSession+Attested.swift": "265c688444d7589548caf5565e72c0d9a5a7959aff1017a0ce8cea6b06348a10",
     "RivuletCore/Integrations/DirectMetadata.swift": "f3ce1212cdfe284c7713ce0c805fc0ada5048cd2bb555201d99aae6394309d77",
 }
 TRAITS = {"DualLayerDolbyVision", "DolbyVisionFelCurves", "DolbyVisionStillReshaping", "TrueHDObjectAudio", "DTSXObjectAudio"}
 # identity: (source URL, semantic version or None, immutable Git revision)
 PINS = {
-    "aetherengine": ("https://github.com/superuser404notfound/AetherEngine", "7.83.0", "d32ebee2efa25a607039a3432cd42571bb85a8b8"),
-    "ffmpegbuild": ("https://github.com/superuser404notfound/FFmpegBuild", "4.1.3", "ed3acf56523c8f8559994484ca5207faee103b0c"),
+    "aetherengine": ("https://github.com/superuser404notfound/AetherEngine", "7.87.0", "5e6a6ca964baa62ad8131952d6800f842d9d5b8d"),
+    "ffmpegbuild": ("https://github.com/superuser404notfound/FFmpegBuild", "4.4.0", "a3f67010553d887dbd92d27f928d03007f941391"),
     "fluidaudio": ("https://github.com/FluidInference/FluidAudio", None, "1b0ed50d686873128a4129b3510ce3914c849bab"),
     "libassbuild": ("https://github.com/l984-451/LibassBuild", "0.17.5-2", "434a18a439ece78631d671cce0ee7bab1622f725"),
-    "libdovi": ("https://github.com/superuser404notfound/LibDovi", "2.2.0", "caff700968700467c089a3f38c8b4180620518b5"),
-    "libtruehd": ("https://github.com/superuser404notfound/LibTrueHD", "3.2.1", "75d2090039f09a52ac7bcc81e78fb2dafb1371af"),
+    "libdovi": ("https://github.com/superuser404notfound/LibDovi", "2.3.0", "7af1242159484b6954aec4a8d7ced1ede10acc2c"),
+    "libtruehd": ("https://github.com/superuser404notfound/LibTrueHD", "3.3.0", "311cbeca7fb72cf53abc94721adcdf58ccca3c75"),
     "openwatchparty": ("https://github.com/edde746/openwatchparty", "1.1.0", "d2579d7c7e9fce1bf3844f04379d6bc009b219c0"),
     "sentry-cocoa": ("https://github.com/getsentry/sentry-cocoa", "9.17.1", "2c420d31d0c31b525fa9e7c552ef0fc9d924befc"),
     "smbclient": ("https://github.com/kishikawakatsumi/SMBClient", "0.3.1", "e636c2b2458930770932a36d311ec9d478575b90"),
@@ -327,6 +327,9 @@ STOCK_IDENTITY_ALLOWED = {
     ("RivuletCore/TipJar.swift", '"com.gstudios.rivulet.tip.large",'): "as above",
     ("RivuletTests/Unit/Services/AppAttestClientTests.swift", 'private static let keychainService = "com.gstudios.rivulet.attest"'):
         "upstream's test naming the same Keychain service as AppAttestClient.swift above",
+    ("RivuletCore/MediaProvider/ThemeMusic.swift",
+     'private nonisolated static let audioQueue = DispatchQueue(label: "com.gstudios.rivulet.theme-music")'):
+        "a DispatchQueue label, not an identity",
     ("RivuletTests/Unit/Siri/PrivateDeepLinkSchemeTests.swift", 'XCTAssertNil(RivuletLink(url: URL(string: "rivulet://play/1")!))'):
         "asserts the stock scheme is refused",
 }

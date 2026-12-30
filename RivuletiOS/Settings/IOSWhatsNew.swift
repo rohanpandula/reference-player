@@ -8,6 +8,25 @@ import SwiftUI
 /// A line starting with "## " is a heading; any other line is a bullet.
 enum IOSChangelog {
     static let entries: [(version: String, lines: [String])] = [
+        ("1.4.2 (149)", [
+            "TV shows list upcoming episodes after the latest one, with their air dates",
+            "Jellyfin and Emby movies split into parts play all the way through",
+            "Jellyfin and Emby list Recently Added shows by their newest episode",
+            "Jellyfin's Continue Watching puts what you watched last first. @StagasaurusRex",
+            "New Startup Controls setting starts videos with the controls hidden. @askthedads",
+            "New Before Movies setting plays your Plex trailers and pre-rolls. @askthedads",
+            "Home shows right away at launch, even before your servers answer",
+            "Updated AetherEngine to 7.87.0",
+            "## Fixes",
+            "Rivulet no longer quits at launch if you left it on Live TV",
+            "Fixed a crash on iPad with the Library menu open",
+            "Fixed a freeze on iPad when you drag a panel such as Details over a video",
+            "Fixed rare freezes while browsing and when theme music plays",
+            "Play no longer picks a Plex version you deleted",
+            "The title on Home's hero always matches its artwork",
+            "Home's hero artwork reaches the edge of the screen on iPhone Duo",
+            "Rivulet no longer mixes up Plex servers with the same name. @priyanshuppal",
+        ]),
         ("1.4.2 (147)", [
             "Search your music lists, and swipe a song to queue or download it",
             "Versions list each file's name and details, and Home's hero has them too",

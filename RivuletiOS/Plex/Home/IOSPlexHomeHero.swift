@@ -63,7 +63,6 @@ struct IOSPlexHomeHero: View {
                     )
                     .allowsHitTesting(false)
                 }
-                .ignoresSafeArea(edges: .horizontal)
                 // Fades out at the bottom into the page's ambient wash.
                 .mask {
                     LinearGradient(
@@ -75,6 +74,8 @@ struct IOSPlexHomeHero: View {
                         endPoint: .bottom
                     )
                 }
+                // After the mask, which would otherwise cut the artwork to the safe area.
+                .ignoresSafeArea(edges: .horizontal)
                 IOSPlexHeroControls(item: current, isWide: isWide, holdsPage: $holdsPage)
                 if items.count > 1 {
                     pageDots
@@ -133,6 +134,10 @@ struct IOSPlexHomeHero: View {
             .scrollIndicators(.hidden)
             .scrollPosition(id: $selection)
             .onScrollPhaseChange { _, phase in isPaging = phase != .idle }
+            // A title added or dropped ahead of the shown page keeps the old offset, under the wrong title; re-seat it.
+            .onChange(of: items.map(\.id)) {
+                if let selection { reader.scrollTo(selection, anchor: .leading) }
+            }
             // A resize (rotation, opening or closing iPhone Duo) keeps the old offset; re-seat the shown page.
             .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.width } action: { _, _ in
                 if let selection { reader.scrollTo(selection, anchor: .leading) }

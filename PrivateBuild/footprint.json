@@ -1,6 +1,6 @@
 {
-  "baseline": "78275f97cd9a93980a4a103c116fd43d83f83268",
-  "totals": {"files": 98, "added": 557, "removed": 519},
+  "baseline": "62b2f905cf8b54aa632803d340ca5e3f6b7e9ab3",
+  "totals": {"files": 98, "added": 563, "removed": 525},
   "files": {
     ".github/ISSUE_TEMPLATE/bug_report.yml": [1, 1],
     ".github/ISSUE_TEMPLATE/feature_request.yml": [1, 1],
@@ -90,7 +90,7 @@
     "RivuletiOS/IOSLicensesView.swift": [1, 1],
     "RivuletiOS/Info.plist": [4, 4],
     "RivuletiOS/InfoPlist.xcstrings": [4, 4],
-    "RivuletiOS/Plex/IOSPlexPlayerView.swift": [2, 0],
+    "RivuletiOS/Plex/IOSPlexPlayerView.swift": [8, 6],
     "RivuletiOS/RivuletiOS.entitlements": [1, 1],
     "RivuletiOS/Settings/IOSAccountView.swift": [1, 1],
     "RivuletiOS/Settings/IOSLiveTVSettingsView.swift": [1, 1],

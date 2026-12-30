@@ -69,6 +69,7 @@ struct IOSLibrarySettingsView: View {
 
 /// Account > Playback: streaming quality, skip buttons, automatic skips and the markers they use.
 struct IOSPlaybackSettingsView: View {
+    @AppStorage(IOSPlexPlayback.hidePlaybackControlsOnStartKey) private var hidesStartupControls = false
     @AppStorage(SkipLengthKeys.back) private var skipBackwardSeconds = 10
     @AppStorage(SkipLengthKeys.forward) private var skipForwardSeconds = 30
     /// Observed so the skip pickers redraw (and Credits); read and written through `MarkerSkipMode`.
@@ -88,10 +89,22 @@ struct IOSPlaybackSettingsView: View {
     @AppStorage(DolbyVisionProfile7Mode.key) private var dolbyVisionMode = DolbyVisionProfile7Mode.foldCurves
     /// Bumped on every track-intent write: `TrackIntentStore` is not observable.
     @State private var trackRevision = 0
+    @EnvironmentObject private var plex: PlexSession
 
     var body: some View {
         Form {
             audioAndSubtitles
+
+            Section {
+                Picker("Startup Controls", selection: $hidesStartupControls) {
+                    Text("Shown").tag(false)
+                    Text("Hidden").tag(true)
+                }
+            } header: {
+                Text("Start & Pause")
+            } footer: {
+                Text("Hidden starts playback with the controls out of view. Tap the video to show them.")
+            }
 
             Section {
                 Picker(String(localized: "streaming.home", defaultValue: "Home"), selection: $homeQuality) { qualityOptions }
@@ -133,6 +146,10 @@ struct IOSPlaybackSettingsView: View {
                 }
             } footer: {
                 Text("Up Next opens the next episode card when the credits start. Skip Button shows only Skip Credits, then Up Next opens at the end. Off waits for the end. Countdown decides autoplay.")
+            }
+
+            if plex.isConfigured {
+                NavigationLink("Before Movies") { IOSBeforeMoviesSettingsView() }
             }
 
             Section {
@@ -217,6 +234,27 @@ struct IOSPlaybackSettingsView: View {
         )) {
             ForEach(MarkerSkipMode.allCases, id: \.self) { Text($0.label).tag($0) }
         }
+    }
+}
+
+private struct IOSBeforeMoviesSettingsView: View {
+    @AppStorage(CinemaExtras.countKey) private var trailerCount = 0
+    @AppStorage(CinemaExtras.preRollsKey) private var playPreRolls = CinemaExtras.defaultPlayPreRolls
+
+    var body: some View {
+        Form {
+            Section {
+                Picker("Trailers", selection: $trailerCount) {
+                    ForEach(CinemaExtras.countOptions, id: \.self) { count in
+                        Text(count == 0 ? String(localized: "Off") : count.formatted()).tag(count)
+                    }
+                }
+                Toggle("Play Pre-Rolls", isOn: $playPreRolls)
+            } footer: {
+                Text("Play trailers and pre-rolls from your Plex server when starting a movie from the beginning.")
+            }
+        }
+        .navigationTitle("Before Movies")
     }
 }
 

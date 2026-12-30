@@ -38,7 +38,7 @@ The video player is **AetherPlayer** — an adapter around AetherEngine (FFmpeg 
 - **Language**: Swift 6 compiler, Swift 5 language mode (`SWIFT_VERSION = 5.0`, MainActor default isolation). The ~280 actor-isolation warnings are cleared file by file before the mode flips: Swift 6 mode adds runtime isolation checks that crash instead of warn.
 - **UI Framework**: UIKit for the primary surfaces (see above); SwiftUI for the rest
 - **Video Player**: AetherPlayer for VOD and Live TV; AVPlayer only for the `hls` route (server transcode, primary-when-no-direct-URL or Aether fallback). See `Docs/RIVULET_PLAYER.md`.
-- **AetherEngine**: consumed as an **upstream** SwiftPM dependency (`superuser404notfound/AetherEngine`), pinned `exactVersion` (7.83.0), with one optional package trait, `DolbyVisionFelCurves` (P7 FEL curve fold), set in `project.pbxproj`; the other four stay off in every committed build. `Scripts/enthusiast-build.py --fel --height-audio` turns on `DualLayerDolbyVision` + `DolbyVisionStillReshaping` and `TrueHDObjectAudio` + `DTSXObjectAudio` for a self-built copy (#609); the app finds them through `AetherEngine.OptionalComponent` (`AetherPlayer.buildsFEL` / `buildsHeightAudio`) and only then shows the Dual Layer option of the Dolby Vision setting and the Height Speakers row. `restore-package-traits.py` fails CI if any of the four is committed. A bump must keep it: CI's `Scripts/restore-package-traits.py` puts it back after `use-profiles`. **There is no fork** — engine fixes need an upstream release or a host-side workaround; do not propose editing engine sources. Bumping it has a procedure: use the `aether-update` skill. Every bump gets a changelog line. FFmpeg + libdovi arrive **only transitively through Aether**; there is no app-level FFmpeg layer and no direct FFmpegBuild dependency. Since FFmpegBuild 2.0.0 the FFmpeg libs ship as **embedded dynamic frameworks** in `Rivulet.app/Frameworks/` — their `MinimumOSVersion` (26.0) must stay >= `TVOS_DEPLOYMENT_TARGET` (26.0), so do not raise the deployment target.
+- **AetherEngine**: consumed as an **upstream** SwiftPM dependency (`superuser404notfound/AetherEngine`), pinned `exactVersion` (7.87.0), with one optional package trait, `DolbyVisionFelCurves` (P7 FEL curve fold), set in `project.pbxproj`; the other five stay off in every committed build. `Scripts/enthusiast-build.py --fel --height-audio` turns on `DualLayerDolbyVision` + `DolbyVisionStillReshaping` and `TrueHDObjectAudio` + `DTSXObjectAudio` for a self-built copy (#609); the app finds them through `AetherEngine.OptionalComponent` (`AetherPlayer.buildsFEL` / `buildsHeightAudio`) and only then shows the Dual Layer option of the Dolby Vision setting and the Height Speakers row. `restore-package-traits.py` fails CI if any of the five is committed (the fifth, `BitstreamMediaClock`, uses a private API). A bump must keep it: CI's `Scripts/restore-package-traits.py` puts it back after `use-profiles`. **There is no fork** — engine fixes need an upstream release or a host-side workaround; do not propose editing engine sources. Bumping it has a procedure: use the `aether-update` skill. Every bump gets a changelog line. FFmpeg + libdovi arrive **only transitively through Aether**; there is no app-level FFmpeg layer and no direct FFmpegBuild dependency. Since FFmpegBuild 2.0.0 the FFmpeg libs ship as **embedded dynamic frameworks** in `Rivulet.app/Frameworks/` — their `MinimumOSVersion` (26.0) must stay >= `TVOS_DEPLOYMENT_TARGET` (26.0), so do not raise the deployment target.
 - **Design Guide**: See `Docs/DESIGN_GUIDE.md` for UI/UX patterns
 - **Repo is public**: keep commit messages short and plain; no internal detail.
 
@@ -107,7 +107,7 @@ Rivulet/                # The tvOS app — everything below.
 │   │       └── Subtitles/    # LibassRenderer + ASSCompositor (the libass layer), SubtitleCue,
 │   │                          #   VTT/SRT/ASS parsers (content-filter only; captions are not app-parsed)
 │   ├── LiveTV/         # LiveTVSessionHandoff (store + providers live in RivuletCore/LiveTV)
-│   ├── Insights/       # InsightsTriviaClient, InsightsShowIDResolver (in-player cast/trivia panel)
+│   ├── Insights/       # InsightsTriviaClient (in-player cast/trivia panel)
 │   ├── Cache/          # CacheManager, ImageCacheManager, TopShelfComposer,
 │   │                   #   TopShelfImageCompositor (Top Shelf artwork and logo placement)
 │   └── Focus/          # FocusMemory (tvOS section focus restoration)
@@ -964,6 +964,10 @@ which never names a backend.
 
 - **One GUI for every server.** No Jellyfin-only or Emby-only surface. A Plex-only feature
   is simply absent on a Jellyfin or Emby item.
+- **The upcoming episodes at the end of a show's episode rail are TMDB's, not a server's** (`UpcomingEpisode`,
+  RivuletCore/TMDB): the season holding `next_episode_to_air`, dated today or later, minus those the
+  server has. They load after the page and are never `MediaItem`s, so nothing can try to play one.
+  Settings > Upcoming Episodes (on by default) is checked in `UpcomingEpisode.load`.
 - **Never merge across servers, except Continue Watching.** Each server's
   libraries and Home rows show on their own, labelled by server. With more than
   one server signed in, Continue Watching is ONE row (`ContinueWatchingRow`,
@@ -992,6 +996,13 @@ which never names a backend.
   a title over gray lines (`VersionPicker.rows`). `Placeholder` sources are never files: when
   it doesn't search on open, the one named "Load versions" is an item id whose detail lists the
   versions (`MediaItemDetail.versionLoader`).
+- **A Jellyfin or Emby movie split into files (pt1, pt2) plays as one stack** (#789,
+  `ProviderPlayback+Stack.swift`), as a Plex stack does. The parts belong to a version, not the
+  title (`additionalParts(of:source:)`). The server keeps one position on the first file's length and
+  marks the title watched at 90% of it, so reports go through `SplitTitleClock`: true time for the first
+  80% of part one, the rest of the title squeezed in after. Use `progressReporter()` and
+  `titleTime(_:)`, never the provider's reporter or a raw server offset. A stack never transcodes:
+  when a part will not direct play, only the first file plays.
 - **Emby is a separate `Emby*` stack beside Jellyfin**, copied and diverged, never
   parameterized: the two share no client, mapper or session. Floor 4.8.11
   (`EmbySession.minimumVersion`), measured on 4.10.2. Sign-in is username and
@@ -1366,7 +1377,7 @@ Most tests live in `RivuletTests/Unit/` (mirrors `Rivulet/` roughly by feature �
 
 **Building requires full Xcode** (not just Command Line Tools) since it's tvOS. There is still no CI test run — run tests locally. CI is split across two systems: **Xcode Cloud** archives and publishes to TestFlight (one workflow, "Default", with three Archive actions: `Rivulet` tvOS, `Rivulet iOS`, `Rivulet Mac`; one run is one build number for all three), its scripts in `ci_scripts/` (write `Secrets.swift` from env, the package-trait guard, the tag/build-number check, dSYMs to GlitchTip, tvOS and iOS IPAs to the tag's GitHub release as `Rivulet.ipa` and `Rivulet-iOS.ipa`), and `.github/workflows/` holds the SwiftLint gate, two Claude review/mention bots, an Aether pin guard, and three build checks (`build-ios.yml`, `build-mac.yml`, `build-tvos-core.yml`). The build checks are manual (`workflow_dispatch`) since 2026-11-30: the hosted `xcode-27` runner was often not acquired in time and failed runs that never built. So a change to `RivuletCore/**` or the project file must be built locally for all three apps before it merges. `build-your-own.yml` is for users: it builds an unsigned tvOS IPA with the self-build options in their fork, and refuses to run in this repo. Codemagic was retired 2026-12-16; its pipeline is kept in `Scripts/codemagic.yaml` (inert there, Codemagic reads only the root).
 
-**One Xcode everywhere: the `.xcode-version` pin.** The build checks read it, the Xcode Cloud workflow's Xcode must be set to the same version by hand, and it must equal the Xcode you build with locally (27.2 today). When you upgrade local Xcode, bump the pin in the same commit (and the checks' `runs-on` image on a major). The type checker is the reason: a newer compiler accepts expressions an older one gives up on ("unable to type-check this expression in reasonable time"), so a mismatch passes every local build and breaks CI after the push. It happened twice before the pin (`e602163`, the favorites sort in `LiveTVDataStore`).
+**One Xcode everywhere: the `.xcode-version` pin.** The build checks read it, the Xcode Cloud workflow's Xcode must be set to the same version by hand, and it must equal the Xcode you build with locally (27.3 today). When you upgrade local Xcode, bump the pin in the same commit (and the checks' `runs-on` image on a major). The type checker is the reason: a newer compiler accepts expressions an older one gives up on ("unable to type-check this expression in reasonable time"), so a mismatch passes every local build and breaks CI after the push. It happened twice before the pin (`e602163`, the favorites sort in `LiveTVDataStore`).
 
 **No `.metal` files.** Compiling one needs Apple's separate Metal Toolchain download, which the GitHub runners (and likely Codemagic) lack: the tvOS check failed on it once. Ship a shader as source and compile it at runtime with `makeLibrary(source:)`, as `WelcomeGlowShader` does.
 

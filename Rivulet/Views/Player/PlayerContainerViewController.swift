@@ -1727,7 +1727,7 @@ class PlayerContainerViewController: UIViewController {
 
         // The skip pill: over the video while the controls are hidden (until Menu
         // or its fade hides it), in the rail's tool row while they are up (#556).
-        let skipAvailable = vm.showsSkipPill && !isLoading && !ambient && vm.postVideoState == .hidden
+        let skipAvailable = vm.showsSkipPill && (!isLoading || vm.isPlayingCinemaExtra) && !ambient && vm.postVideoState == .hidden
         let pillInRail = skipAvailable && railVisible && !paneOpen
         let skipVisible = pillInRail || (skipAvailable && !chromeVisible && !vm.skipPillDismissed)
         let pillHomeChanged = pillInRail == (rail?.skipPillSlot.isHidden ?? !pillInRail)
@@ -1786,7 +1786,13 @@ class PlayerContainerViewController: UIViewController {
         // Model alpha is now 1 for a visible pill, so the engine will accept it
         // as a focus target. Re-resolve toward/away from the pill (or off the
         // anchor) exactly once.
-        if ownershipChanged || anchorNeedsFocusUpdate {
+        // While a clip opens, Skip is the one control that works, so it takes focus.
+        let skipLandsInRail = pillHomeChanged && pillInRail && isLoading
+        if skipLandsInRail, let skipPill {
+            rail?.setFocusLanding(skipPill)
+            vm.enterControlsFocus()
+        }
+        if ownershipChanged || anchorNeedsFocusUpdate || skipLandsInRail {
             setNeedsFocusUpdate()
             updateFocusIfNeeded()
         }
@@ -2032,6 +2038,7 @@ extension PlayerContainerViewController: PlayerRemoteInputHost {
     var playbackFailed: Bool { viewModel?.playbackState.isFailed ?? true }
     var descriptionUp: Bool { descriptionOverlay != nil }
     var controlsVisible: Bool { viewModel?.showControls ?? false }
+    var startsWithControlsHidden: Bool { viewModel?.startsWithControlsHidden ?? false }
     var controlsFocusActive: Bool { viewModel?.controlsFocusActive ?? false }
     var controlsOwnFocus: Bool { viewModel.map { $0.controlsFocusActive || $0.isRailPanelOpen } ?? false }
     var scrubberFocused: Bool { scrubberProxy?.isFocused == true }
@@ -2130,7 +2137,7 @@ extension PlayerContainerViewController: PlayerRemoteInputHost {
                 vm.closePostVideo()
             } else if vm.skipCountdownSeconds > 0 {
                 vm.cancelSkipCountdown()
-            } else if vm.skipPillOwnsFocus {
+            } else if vm.skipPillOwnsFocus, vm.playbackState != .loading {
                 vm.dismissSkipPill()
             } else {
                 return false
